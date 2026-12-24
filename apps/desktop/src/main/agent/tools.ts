@@ -10,7 +10,7 @@ import { lstatSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { lstat, mkdir, mkdtemp, rm, readFile, readdir, writeFile } from 'node:fs/promises';
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import type { BuildResult, MyVoice, Question, Verification, VoiceChoice, VoicedFilm, VoiceKind } from '../../shared/api';
+import { WORKSPACE_NAMES, type WorkspaceRequest, type BuildResult, type MyVoice, type Question, type Verification, type VoiceChoice, type VoicedFilm, type VoiceKind } from '../../shared/api';
 import { type FilmInfo, type SceneInfo, estimatedScenes, estimatedText } from '../../shared/preview';
 import type { FilmSound } from '../../shared/sound';
 import { BUILTIN_COMMANDS, type BuiltinId, isBuiltinId } from '../../shared/builtin-commands';
@@ -125,6 +125,7 @@ export interface ToolContext {
   asked?(ask: Question): void;
   /** Offers the person the message they would likely send next (`suggest_next`), in their composer, for this turn's end only. */
   suggest?(text: string): void;
+  showWorkspace?(request: WorkspaceRequest): void;
   /** The project's browser for this turn (browser.ts); its tools are offered only with it. */
   browser?: { run(name: string, input: Record<string, unknown>): Promise<ToolOutcome> };
 }
@@ -147,7 +148,7 @@ const SKIP = new Set(['node_modules', '.git', STATE_DIR]);
 export const PLAYBOOK_TOOLS = ['read_playbook', 'start_from_film', 'add_rule', 'propose_change', 'add_lesson', 'checklist'];
 
 // A command narrows the tools already available in a project; it never grants one.
-const sharedTools = ['read_command', 'list_files', 'read_file', 'read_playbook', 'ask_person', 'suggest_next', 'update_plan'];
+const sharedTools = ['read_command', 'list_files', 'read_file', 'read_playbook', 'ask_person', 'suggest_next', 'show_workspace', 'update_plan'];
 const narrationTools = ['list_voices', 'voice_lines', 'check', 'verify_film'];
 const commandTools: Record<BuiltinId, readonly string[]> = {
   storyboard: ['study_reference', 'still', 'check'],
@@ -392,6 +393,21 @@ export const TOOLS: Tool[] = [
           description: "The sound's loudness: original keeps the mix as it is (the default); web for YouTube and social video (-14 LUFS), speech for podcasts (-16), broadcast for EBU R128 (-23).",
         },
       },
+    },
+  },
+  {
+    name: 'show_workspace',
+    description: 'Offer an existing result for inspection or invite the person to participate in a Studio workspace. Use only for a meaningful handoff or an explicit request, not routine activity. Studio decides whether to switch. Never navigates, acts, grants approval or waits for a reply. For an answer use ask_person.',
+    input_schema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        workspace: { type: 'string', enum: [...WORKSPACE_NAMES] },
+        target: { type: 'string', maxLength: 512, description: 'Optional existing scene ID (edit), media/ path (assets), motion ID (motions), line ID (voice), or project-relative file path (code). No browser or playbook targets.' },
+        message: { type: 'string', maxLength: 200, description: 'Short reason in the person’s language. Required for participation: say what they need to do.' },
+        participation: { type: 'boolean', description: 'True only when the person needs to act. Defaults to false.' },
+      },
+      required: ['workspace'],
     },
   },
   {
@@ -846,6 +862,26 @@ export function askOf(input: unknown): Question {
   return { question: raw.question.trim().slice(0, 300), options: options.slice(0, 4).map((o) => o.trim().slice(0, 120)) };
 }
 
+function workspaceRequest(input: Record<string, unknown>): WorkspaceRequest {
+  if (Object.keys(input).some(key => !['workspace', 'target', 'message', 'participation'].includes(key)))
+    throw new Error('Only workspace, target, message and participation are supported.');
+  const workspace = WORKSPACE_NAMES.find(name => name === input.workspace);
+  if (!workspace) throw new Error(`Choose a workspace: ${WORKSPACE_NAMES.join(', ')}.`);
+  const { target, message, participation = false } = input;
+  if (typeof participation !== 'boolean') throw new Error('Use true or false for participation.');
+  if (message !== undefined && (typeof message !== 'string' || !message.trim() || message.length > 200))
+    throw new Error('Give a short message of 1 to 200 characters.');
+  if (participation && !message) throw new Error('Explain what the person needs to do in message.');
+  if (target !== undefined) {
+    if (workspace === 'browser' || workspace === 'playbook') throw new Error(`Omit target for ${workspace}.`);
+    if (typeof target !== 'string' || !target.trim() || target.length > 512 || /[\\:\x00-\x1f]/.test(target) ||
+        target.split('/').some(part => !part || part === '.' || part === '..' || SKIP.has(part)) ||
+        (workspace === 'assets' && !target.startsWith('media/')))
+      throw new Error('Use an existing ID or a project-relative path with forward slashes (media/ for assets).');
+  }
+  return { workspace, participation, ...(target && { target }), ...(message && { message: message.replace(/\s+/g, ' ').trim() }) };
+}
+
 /** The message a suggest_next call offers, checked: one line of at most 200 characters. */
 export function suggestionOf(input: unknown): string {
   const raw = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
@@ -994,6 +1030,11 @@ export async function runTool(name: string, raw: unknown, ctx: ToolContext): Pro
         const ask = askOf(input);
         ctx.asked?.(ask);
         return text('The question is shown to the person. Their answer comes as their next message; end your turn now.');
+      }
+      case 'show_workspace': {
+        if (!ctx.showWorkspace) return text('No editor is available.', false);
+        ctx.showWorkspace(workspaceRequest(input));
+        return text('Display requested. This is not confirmation that the person saw it or took any action.');
       }
       case 'suggest_next': {
         if (!ctx.suggest) return text('Suggestions are not shown here.', false);

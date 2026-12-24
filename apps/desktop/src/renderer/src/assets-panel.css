@@ -1,0 +1,59 @@
+.assets-panel .asset-actions {
+  flex-wrap: wrap;
+}
+.assets-panel .asset-search {
+  position: relative;
+  flex: 1 1 116px;
+  min-width: 0;
+  max-width: 400px;
+  color: var(--muted);
+}
+.asset-search svg {
+  position: absolute;
+  left: 9px;
+  top: calc(50% - 7px);
+  pointer-events: none;
+}
+.assets-panel .asset-search input {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding-left: 28px;
+  font-size: 12px;
+}
+.asset-kinds {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.asset-kinds button.quiet {
+  padding: 6px 8px;
+  font-size: 12px;
+}
+.asset-kinds button.quiet[aria-pressed='true'] {
+  color: var(--text);
+  background: var(--s2);
+  font-weight: 600;
+}
+.assets-panel .asset-grid > li:is(:focus-within, :hover) {
+  border-color: var(--accent);
+}
+.assets-panel.body[data-expanded='true'] {
+  padding: 20px;
+  gap: 16px;
+}
+.assets-panel[data-expanded='true'] .asset-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(208px, 100%), 1fr));
+  gap: 16px;
+}
+.assets-panel[data-expanded='true'] .asset-card :is(img, .font-preview) {
+  height: auto;
+  aspect-ratio: 16 / 10;
+  font-size: 32px;
+}
+.assets-panel[data-expanded='true'] .asset-card strong {
+  font-size: 13px;
+}
+.assets-panel[data-expanded='true'] .asset-card small {
+  font-size: 12px;
+}

@@ -4,7 +4,7 @@
 
 import { translate, type MessageValues } from '../../shared/i18n';
 import type { Tokens } from '@motionhub/harness/tokens';
-import { type ChatItem, type Reference, type TurnUsage, turnStart } from '../../shared/api';
+import { type WorkspaceRequest, type ChatItem, type Reference, type TurnUsage, turnStart } from '../../shared/api';
 import type { FilmInfo, LayerBox } from '../../shared/preview';
 
 type Translator = (text: string, values?: MessageValues) => string;
@@ -52,7 +52,7 @@ export function tokenParts(t: Tokens & { calls?: number; model?: string }, tr: T
 }
 
 /** A row of the conversation in the panel: what the transcript holds, and where turns ended. */
-export type Row = ChatItem | TurnEnd;
+export type Row = ChatItem | TurnEnd | { kind: 'workspace-request'; request: WorkspaceRequest };
 
 /** What the agent said before its last tool call of a turn: said while it worked, kept with the work. */
 export interface Said {
@@ -89,11 +89,7 @@ export function blocks(items: Row[]): Block[] {
     };
     for (let index = from; index < to; index++) {
       const item = items[index]!;
-      // Words steered into the turn show where they were sent, between its work before and after them.
-      if (item.kind === 'user') {
-        out.push({ kind: 'item', item, index });
-        work = null;
-      } else if (item.kind === 'tool') {
+      if (item.kind === 'tool') {
         if (item.ask) out.push({ kind: 'ask', tool: { ...item, ask: item.ask }, index });
         else take(item, item);
       } else if (item.kind === 'assistant' && index < last) {
@@ -105,9 +101,11 @@ export function blocks(items: Row[]): Block[] {
   };
   let from = 0;
   items.forEach((item, index) => {
-    if (item.kind === 'user' && !item.steered && index > from) {
+    // A later tool must never fold a reply across a handoff into a work group with no tools.
+    if (item.kind === 'user' || item.kind === 'workspace-request' || item.kind === 'turn') {
       turn(from, index);
-      from = index;
+      out.push({ kind: 'item', item, index });
+      from = index + 1;
     }
   });
   turn(from, items.length);

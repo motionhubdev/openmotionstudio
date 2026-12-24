@@ -835,8 +835,18 @@ export type Plan = AgentPlan & { revision: number };
 /** A turn in the conversation that is not a message: what was compacted, recovered, switched or reset, said once. */
 export type MarkerKind = 'compacted' | 'recovered' | 'switched' | 'reset';
 
+/** A display hint only. Targets identify existing items, never actions or URLs. */
+export const WORKSPACE_NAMES = ['edit', 'assets', 'motions', 'voice', 'browser', 'code', 'playbook'] as const;
+export interface WorkspaceRequest {
+  workspace: (typeof WORKSPACE_NAMES)[number];
+  target?: string;
+  message?: string;
+  participation: boolean;
+}
+
 /** What the agent reports while it works. */
 export type AgentEvent =
+  | { type: 'workspace-request'; request: WorkspaceRequest }
   | { type: 'text'; text: string }
   /** What the agent thinks before it answers, as it streams: shown while the turn runs, and kept nowhere. */
   | { type: 'thinking'; text: string }
@@ -904,8 +914,8 @@ export interface UsageTotals extends Tokens {
 export const turnStart = (items: readonly { kind: string; steered?: true }[]): number =>
   items.findLastIndex((item) => item.kind === 'user' && !item.steered) + 1;
 
-/** The tool through which an agent offers the person's likely next message (tools.ts). */
-export const SUGGEST_TOOL = 'suggest_next';
+/** Display hints have their own transient events, not conversation steps. */
+export const isDisplayTool = (name: string) => name === 'suggest_next' || name === 'show_workspace';
 
 /**
  * The conversation with one more of the agent's events in it: its words joined, each tool call and then its result,
@@ -919,8 +929,7 @@ export function applyEvent(items: ChatItem[], event: AgentEvent): ChatItem[] {
       return [...items, { kind: 'assistant', text: event.text }];
     }
     case 'tool':
-      // A suggestion is the composer's (the `suggestion` event), not a step of the work; its result finds no step.
-      if (event.name === SUGGEST_TOOL) return items;
+      if (isDisplayTool(event.name)) return items;
       return [...items, { kind: 'tool', id: event.id, name: event.name, summary: event.summary, command: event.command, at: event.at, ask: event.ask, ...(event.interview ? { interview: event.interview } : {}) }];
     case 'asked': {
       // The last question asked, and only where its step does not say it already (the built-in agent's always does).

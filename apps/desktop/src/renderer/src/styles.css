@@ -341,43 +341,6 @@ input[type='radio'] {
   white-space: nowrap;
 }
 
-.status {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 8px;
-  border: 0;
-  border-radius: var(--r-control);
-  background: transparent;
-  font: 12px var(--font-ui);
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-button.status:hover {
-  background: var(--s2);
-}
-
-.status::before {
-  content: '';
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--good);
-}
-
-.status.busy::before {
-  background: var(--muted);
-}
-
-.status.bad {
-  color: var(--bad);
-}
-
-.status.bad::before {
-  background: var(--bad);
-}
-
 .number {
   display: inline-grid;
   place-items: center;
@@ -1086,18 +1049,30 @@ button.status:hover {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 0 12px 0 16px;
+  gap: 8px;
+  padding: 0 12px;
 }
 
+.project-divider {
+  flex: 0 0 1px;
+  height: 18px;
+  background: var(--line);
+}
 .topbar .name {
   font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-
-.project-switcher { position: relative; min-width: 0; }
+.project-switcher {
+  position: relative;
+  min-width: 0;
+  max-width: min(18vw, 240px);
+}
+.project-switcher-button > svg { flex: none; }
 .project-switcher-button {
+  max-width: 100%;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1116,7 +1091,7 @@ button.status:hover {
 /* The title being renamed, in place, as wide as the title was. */
 .project-rename {
   width: 260px;
-  max-width: 40vw;
+  max-width: 100%;
   padding: 5px 8px;
   border: 1px solid var(--text);
   border-radius: var(--r-control);
@@ -1184,8 +1159,10 @@ button.status:hover {
   overflow-wrap: anywhere;
 }
 
-.topbar .spacer {
-  flex: 1;
+@media (max-width: 1100px) {
+  .topbar { gap: 4px; padding-inline: 8px; }
+  .project-switcher { max-width: 14vw; }
+  .project-switcher-button { gap: 4px; }
 }
 
 /* Export is one split button: the MP4 on its left, the other ways to export behind the chevron on its right. */
@@ -1207,52 +1184,17 @@ button.status:hover {
   border-bottom-left-radius: 0;
 }
 
-/* The playbook a film was made from, beside its name in the top bar, with what it would carry back. */
-.playbook-chip-wrap {
-  position: relative;
-  display: inline-flex;
-}
-.playbook-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 26px;
-  max-width: 260px;
-  padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--sheet);
-  color: var(--text2);
-  font-size: 12px;
-}
-.playbook-chip:hover,
-.playbook-chip[aria-pressed='true'] {
-  background: var(--s2);
-  color: var(--text);
-}
-.playbook-chip .verbatim {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.playbook-chip .mono {
-  color: var(--muted);
-  font-size: 11px;
-}
-.playbook-chip .chip-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent);
-}
-
-/* The Playbook tab in the project tools: its rules, needs, earlier films and the film's notes. */
+/* Keep the playbook readable even when it occupies the entire workspace. */
 .playbook-side {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 12px 14px 20px;
+  gap: 18px;
+  width: min(100%, 760px);
+  margin-inline: auto;
+  min-height: 0;
   overflow-y: auto;
+  padding: 16px 20px 24px;
+  overflow-wrap: anywhere;
 }
 .playbook-side header {
   display: flex;
@@ -1767,8 +1709,10 @@ button.status:hover {
   grid-row: 1;
 }
 
-/* The motion library and the voice take the stage's place, the timeline's and the project tools', beside the assistant. */
-.workspace > .centre-wide {
+/* Full tools replace the stage, timeline and project tools beside the assistant. */
+.workspace > .centre-wide,
+.workspace > .side.expanded-tool {
+  min-width: 0;
   grid-column: 2 / -1;
   grid-row: 1 / -1;
   min-height: 0;
@@ -4226,12 +4170,28 @@ kbd {
   height: 40px;
   display: flex;
   align-items: stretch;
-  gap: 4px;
-  padding: 0 6px 0 4px;
+  gap: 2px;
+  padding: 0 4px;
   border-bottom: 1px solid var(--line);
 }
 .side-tabs > .icon-button {
   align-self: center;
+  position: relative;
+  flex: none;
+}
+.side-tabs sup {
+  position: absolute;
+  top: -2px;
+  right: -1px;
+  padding: 0 3px;
+  border-radius: 8px;
+  background: var(--bad);
+  color: var(--sheet);
+  font: 600 10px/13px var(--font-ui);
+}
+.expanded-tool .side-tabs {
+  height: 48px;
+  padding-inline: 16px;
 }
 .side-tabs h2 {
   align-self: center;
@@ -4268,7 +4228,13 @@ kbd {
   font-weight: 600;
   box-shadow: inset 0 -2px var(--text);
 }
+@container (max-width: 320px) {
+  .side-tabs > .icon-button { width: 26px; }
+  .side-tabs nav button { padding-inline: 5px; }
+  .side-tabs .tab-count { margin-left: 3px; padding-inline: 3px; }
+}
 .side-content {
+  container-type: inline-size;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -5513,10 +5479,21 @@ kbd {
 .attachment strong { font-size: 12px; font-weight: 500; }
 .attachment small { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 
-/* The code view, across the stage in place of the picture: light like the panels, its type the code's own. */
-.workspace > .code-view {
+/* Keep the file tree beside the viewer, even with the assistant open. */
+.workspace > .code-workspace {
+  display: grid;
+  grid-template-columns: clamp(140px, 28%, 300px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.code-workspace > :is(.side, .code-view) {
+  border: 0;
+  border-radius: 0;
   background: var(--sheet);
-  border: 1px solid var(--line);
+}
+.code-workspace > .side { border-right: 1px solid var(--line); }
+@container (max-width: 360px) {
+  .code-head .note { display: none; }
+  .code-head { flex-wrap: wrap; }
 }
 .code-head {
   display: flex;

@@ -71,6 +71,18 @@ describe('a turn’s plan and the conversation’s dividers', () => {
 });
 
 describe('the conversation as blocks', () => {
+  it('does not fold a reply across a handoff into an empty work group', () => {
+    const drawn = blocks([
+      { kind: 'assistant', text: 'Ready for review.' },
+      { kind: 'workspace-request', request: { workspace: 'code', participation: true } },
+      { kind: 'assistant', text: 'File offered.' },
+      { kind: 'user', text: 'Check it', marks: [], steered: true },
+      tool('1', 'check', 'Checking the film', true),
+    ]);
+    expect(drawn.map(b => b.kind === 'item' ? b.item.kind : b.kind === 'work' ? b.tools.length : b.kind))
+      .toEqual(['assistant', 'workspace-request', 'assistant', 'user', 1]);
+  });
+
   it('folds a turn’s work into one block, with what the agent said between its calls, and keeps its answer and a question out', () => {
     const items: ChatItem[] = [
       { kind: 'user', text: 'Go', marks: [] },

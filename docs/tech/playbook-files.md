@@ -1,6 +1,6 @@
 # Playbook files
 
-> **Status:** Current · **Updated:** 2026-12-22
+> **Status:** Current · **Updated:** 2026-12-23
 
 How playbooks are built ([ADR 0047](../adr/0047-a-template-keeps-its-makers-method-and-the-persons-lessons.md),
 [ADR 0048](../adr/0048-templates-travel-as-omt-from-openmotion-studios-catalog.md),
@@ -139,7 +139,7 @@ playbook is not here; `name` is the playbook's when the project was made from it
   first…**, a panel of the name, summary, each chapter folded to its first words and drawn as Markdown, Edit turning
   one into a field, needs and files, its Save held at its foot. Either saves through `savePlaybookDraft(id, draft,
   stay)`, which checks it all again in `savePlaybook`, marks the card saved and keeps the conversation. *Save as a
-  playbook* (the export menu, and the chip's menu for a maker's playbook) and the offer after a film of no playbook's
+  playbook* (the export menu, and the Playbook workspace for a maker’s playbook) and the offer after a film of no playbook's
   first export send *Make this film a playbook.* at once, or put it in the composer while the agent cannot take it.
 - `savePlaybook(dir, { name, summary, markdown, needs, keep, leave }, library, stay)` writes the playbook under a hidden
   name and renames it into place, so a refusal leaves nothing; gives it a new UUID; changes no file of the film's but
@@ -208,13 +208,13 @@ The tools (`agent/tools.ts`, offered to the built-in agent only for a film of a 
 
 ## The editor's Playbook tab (`playbook-tab.tsx`)
 
-A film made from a playbook has a **Playbook** chip at the top of the editor, which opens the side panel's Playbook tab
+For a film made from a playbook, **Tools → Playbook** opens the Playbook workspace beside the assistant
 (`workspace`'s `filmPlaybookTab`): the playbook's name and version; its House rules, each the person can edit or
 remove and a new one they can add (`editPlaybookRule`, through `changePlaybook`; a rule changed since the tab read it is
 refused, not overwritten), a rule the person answered **This film only** for in this conversation marked as kept for
 this film; its needs, each met or missing here; how many lessons it has; the library's earlier films of it, by name
 and what each settled (no window opens one read-only); and this film's `film.md`. **Use this film's cover for the
-playbook** and **Save as a playbook of my own** are its actions. The chip carries a dot while the playbook has changed
+playbook** and **Save as a playbook of my own** are its actions. Tools and the open tab flag a change to the playbook
 (its version and `updated`) since the person last opened the tab in this window; it is read again when the window
 comes back into focus.
 

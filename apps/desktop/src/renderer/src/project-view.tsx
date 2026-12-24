@@ -8,31 +8,28 @@ import { Toast } from './toast';
 import { SystemMessage, Translated, usePreferences } from './preferences';
 import { translate } from '../../shared/i18n';
 import {
-  ArrowLeft,
+  Maximize2,
   FilePlus2,
   CircleAlert,
   ChevronDown,
-  ChevronRight,
+  Minimize2,
   CircleHelp,
   Copy,
   Download,
   FolderOpen,
   History,
-  Globe,
+  ListChecks,
   Home,
-  Mic,
   PanelLeftOpen,
   PanelRightClose,
   PanelRightOpen,
   Pencil,
   FolderPen,
   X,
-  Sparkles,
   GitCommitVertical,
   Clapperboard,
-  Layers,
 } from 'lucide-react';
-import { type DragEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Activity, type DragEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
   type AgentKind,
   type VoiceKind,
@@ -71,7 +68,8 @@ import { ReferencePane, shownReference } from './reference-view';
 import { Stage, silence, usePlayer } from './preview';
 import { editorShortcut, Fold, Timeline } from './timeline';
 import { reason } from './reason';
-import { TaskRing } from './task-ring';
+import { WorkspaceNav, type Workspace } from './workspace-nav';
+import { useWorkspaces } from './use-workspaces';
 
 /** A toast: its words, and what it offers beside them: the file it made, and after an export what the film may become. */
 type ToastMessage = { text: string; error: boolean; file?: string; offer?: 'save' | 'form' };
@@ -323,7 +321,7 @@ interface Props {
 }
 
 export function ProjectView({ onGlobalSettings, task, project, providers, onProviders, onSettings, onVoiceSettings, settingsRevision, onChange, onHome }: Props) {
-  const { t, t: tr, chinese } = usePreferences();
+  const { t, t: tr } = usePreferences();
   const [build, setBuild] = useState<BuildResult | null>(null);
   const [review, setReview] = useState<FilmReview | null>(null);
   const [importing, setImporting] = useState(false);
@@ -352,32 +350,8 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
   const [lit, setLit] = useState<number | null>(null);
   /** Asks the composer to put the cursor in a mark's note: its index, and a count that makes each ask new. */
   const [noteRequest, setNoteRequest] = useState({ index: -1, n: 0 });
-  const [side, setSide] = useState<'outline' | 'code' | 'history' | 'review' | 'assets' | 'playbook'>('outline');
-  /**
-   * What is across the workspace in place of the picture, or null for the picture: a file of code (and the lines it is
-   * asked to show), in the stage's place; or the motion library or the voice, over the stage, the timeline and the
-   * project tools.
-   */
-  const [centre, setCentre] = useState<{ kind: 'code'; path: string; focus: CodeFocus | null } | { kind: 'motions' } | { kind: 'voice' } | { kind: 'browser' } | null>(null);
-  const closeCentre = useCallback(() => setCentre(null), []);
-  const code = centre?.kind === 'code' ? centre : null;
-  const library = centre?.kind === 'motions';
-  const voicing = centre?.kind === 'voice';
-  const browsing = centre?.kind === 'browser';
-  /** A view that takes the timeline's and the project tools' places too. */
-  const wide = library || voicing || browsing;
-  // The code view wants height, not the timeline: it folds the timeline to its head while it is open, and opens it
-  // again on leaving, unless the person had folded it themselves.
-  const foldedForCode = useRef(false);
-  useEffect(() => {
-    if (code && !layout.folded) {
-      foldedForCode.current = true;
-      setLayout({ folded: true });
-    } else if (!code && foldedForCode.current) {
-      foldedForCode.current = false;
-      setLayout({ folded: false });
-    }
-  }, [code !== null]);
+  const [side, setSide] = useState<'outline' | 'history' | 'review' | 'assets'>('outline');
+
   const [shortcuts, setShortcuts] = useState(false);
   /** Whether the menu of other ways to export is open. */
   const [menu, setMenu] = useState(false);
@@ -404,7 +378,36 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
     return () => query.removeEventListener('change', change);
   }, []);
   const showSide = layout.side && (!compact || compactSide);
-  /** The playbook as the person last saw it on its tab, kept per film: the chip's dot says it changed since. */
+  const player = usePlayer(build);
+  const [code, setCode] = useState<{ path: string; focus: CodeFocus | null }>({ path: 'film.tsx', focus: null });
+  const [motionTarget, setMotionTarget] = useState<{ id: string }>();
+  const [voiceTarget, setVoiceTarget] = useState<{ id: string }>();
+  const [assetTarget, setAssetTarget] = useState<{ id: string }>();
+  const available: Workspace[] = ['edit', 'assets', 'motions'];
+  if (player.film && (player.film.voice || player.film.scenes.some(scene => scene.lines.length))) available.push('voice');
+  available.push('browser', 'code');
+  if (series) available.push('playbook');
+  const spaces = useWorkspaces(available, ({ workspace, target }) => {
+    if (!available.includes(workspace)) return setToast({ text: 'This tool is unavailable for this film.', error: true });
+    if (!target) return;
+    if (workspace === 'code') setCode({ path: target, focus: null });
+    if (workspace === 'assets') setAssetTarget({ id: target });
+    if (workspace === 'motions') setMotionTarget({ id: target });
+    if (workspace === 'voice') setVoiceTarget({ id: target });
+    if (workspace === 'edit') {
+      const scene = player.film?.scenes.find(scene => scene.id === target);
+      if (scene) seek(scene.start);
+      else setToast({ text: tr('Scene not found: {0}', {0: target}), error: true });
+    }
+  }, importing || player.playing || shortcuts || menu || progress !== null);
+  const closeCentre = () => spaces.onOpen('edit');
+  const expanded = spaces.active === 'assets';
+  const inBook = spaces.active === 'playbook';
+  const browsing = spaces.active === 'browser';
+  const library = spaces.active === 'motions';
+  const voicing = spaces.active === 'voice';
+  const wide = spaces.active !== 'edit';
+  /** The last version of this playbook seen in its workspace. */
   const seenKey = `oms.playbook-seen:${project.path}`;
   // A version lasts a day (ADR 0054), so the stamp also takes today's line of history and the rules, which every change moves.
   const stamp = series ? JSON.stringify([series.playbook.version, series.playbook.updated, series.playbook.history.at(-1)?.note ?? '', series.rules.map(({ text }) => text)]) : '';
@@ -412,11 +415,11 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
   useEffect(() => {
     if (!stamp || seen === stamp) return;
     // A film starts out having seen the playbook it was opened with.
-    if (seen === null || (side === 'playbook' && showSide)) {
+    if (seen === null || inBook) {
       localStorage.setItem(seenKey, stamp);
       setSeen(stamp);
     }
-  }, [side, showSide, stamp]);
+  }, [inBook, stamp, seenKey]);
   /** The timeline's height as drawn, which can be less than the layout's in a short window, so its handle drags from what is seen. */
   const timelineSheet = useRef<HTMLElement>(null);
   const [timelineHeight, setTimelineHeight] = useState<number | null>(null);
@@ -562,24 +565,26 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
     event.dataTransfer.dropEffect = dropBlocked ? 'none' : 'copy';
     setFileDrop(true);
   }
-  /** How many assets and motions the project holds, for their tabs; counted again when either may have changed. */
-  const [counts, setCounts] = useState<{ assets: number; motions: number } | null>(null);
+  const [assetCount, setAssetCount] = useState(0);
+
   useEffect(() => {
     if (importing) return;
     let live = true;
-    Promise.all([window.studio.projectAssets(), window.studio.projectMotions()]).then(
-      ([assets, motions]) => live && setCounts({ assets: assets.length, motions: motions.length }),
-      (e: unknown) => console.error('Counting the assets and motions failed:', e),
+    window.studio.projectAssets().then(
+      assets => live && setAssetCount(assets.length),
+      (e: unknown) => console.error('Counting assets failed:', e),
+
     );
     return () => {
       live = false;
     };
   }, [importing, build?.version]);
   function openSide(panel: typeof side) {
+    closeCentre();
     setSide(panel);
     if (!showSide) showTools(true);
   }
-  const player = usePlayer(build);
+
   const active = providers?.providers.find((p) => p.id === providers.active);
   /** The project's agent and the person's own coding agents (ADR 0008). */
   const [agents, setAgents] = useState<Agents | null>(null);
@@ -622,7 +627,6 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
   const [switches, setSwitches] = useState(0);
   /** The composer's words, kept here: a switch of agent draws the assistant again, and must not drop them. */
   const draft = useRef<import('../../shared/skill-commands').ComposerDraft>({ text: '' });
-
 
   /**
    * Runs the built-in agent on a service's model: the model made the service's own (one by its address is shown a
@@ -700,7 +704,7 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
     };
   }, [build?.ok, build?.version]);
 
-  useEffect(() => silence(), [centre?.kind]);
+  useEffect(() => silence(), [spaces.active]);
 
   // The export menu closes when the person clicks anywhere else.
   useEffect(() => {
@@ -712,13 +716,16 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
     return () => removeEventListener('pointerdown', close);
   }, [menu]);
 
-
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (document.querySelector('.studio-settings')) return;
       if (event.key === 'Escape' && shortcuts) return setShortcuts(false);
       if (event.key === 'Escape' && menu) return setMenu(false);
       if (!editorShortcut(event)) return;
+      if (wide && !['b', '?', '['].includes(event.key.toLowerCase())) {
+        if (event.key === 'Escape' && (expanded || inBook)) closeCentre();
+        return;
+      }
       const film = player.film;
       if (event.key === '?') {
         setShortcuts((open) => !open);
@@ -754,7 +761,7 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
       } else if (event.key === 'f' || event.key === 'F') {
         toggleFocus();
       } else if (event.key === 'b' || event.key === 'B') {
-        setCentre(browsing ? null : { kind: 'browser' });
+        spaces.onOpen(browsing ? 'edit' : 'browser');
       } else if (event.key === 'c' || event.key === 'C') {
         if (marks.length < MAX_MARKS) player.setTool(player.tool === null ? 'pick' : player.tool === 'pick' ? 'region' : null);
       } else if (event.key === 'Escape') {
@@ -832,31 +839,6 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
     } finally {
       setImporting(false);
     }
-  }
-
-  /** The playbook this film was made from, beside its name: it opens the Playbook tab, its dot saying it changed since. */
-  function playbookChip(status: NonNullable<typeof series>) {
-    const name = (chinese && status.playbook.name_zh) || status.playbook.name;
-    const changed = seen !== null && seen !== stamp;
-    return (
-      <span className="playbook-chip-wrap">
-        <button
-          type="button"
-          className="playbook-chip"
-          aria-pressed={side === 'playbook' && showSide}
-          data-tip={changed ? tr('The playbook changed since you last looked') : tr('Made from this playbook')}
-          onClick={() => {
-            void readSeries();
-            openSide('playbook');
-          }}
-        >
-          <Layers size={13} aria-hidden="true" />
-          <span className="verbatim">{name}</span>
-          <span className="mono">{`v${status.playbook.version}`}</span>
-          {changed && <span className="chip-dot" aria-label={tr('changed')} />}
-        </button>
-      </span>
-    );
   }
 
   /** Where the offer to save a film of no playbook as one is kept as made: once seen, it is not made again. */
@@ -937,17 +919,6 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
   /** The last check's issues, while it is of the build on screen. */
   const issues = review && review.version === build?.version ? review.issues : [];
   const found = issues.length;
-  // The status opens the checks, where the build is looked at more closely.
-  const status = (
-    <button
-      type="button"
-      className={`status${!build ? ' busy' : !build.ok || issues.some((i) => i.severity === 'error') ? ' bad' : ''}`}
-      data-tip={tr("Checks")}
-      onClick={() => openSide('review')}
-    >
-      {!build ? tr("Building…") : !build.ok ? tr("Does not build") : found ? tr("Built · {0} {1}", {0: found, 1: found === 1 ? 'issue' : 'issues'}) : tr("Built")}
-    </button>
-  );
 
   useEffect(() => {
     if (marks.length || refs.some(ofPicture))
@@ -1052,12 +1023,14 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
         >
           <Home size={18} />
         </button>
-        <ChevronRight size={14} className="muted" aria-hidden="true" />
-        {task && <TaskRing task={task} />}
+        <span className="project-divider" />
+
         <ProjectMenu project={project} onResult={result ? () => setDismissedResult(null) : undefined} onError={(e) => setToast({ text: reason(e), error: true })} onVersions={() => openSide('history')} onReferences={refreshReferences} />
-        {project.film && series && playbookChip(series)}
-        {project.film && status}
-        <span className="spacer" />
+        {project.film ? <WorkspaceNav {...spaces} failed={build?.ok === false} activity={{ ...spaces.activity,
+          ...(!build ? { edit: tr('Updating preview…') } : !build.ok ? { edit: tr('Preview failed') } : {}),
+          ...(seen && stamp && seen !== stamp ? { playbook: tr('The playbook changed since you last looked') } : {}),
+        }} /> : <span className="spacer" />}
+
         <button
           type="button"
           className="icon-button"
@@ -1068,42 +1041,7 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
         >
           <CircleHelp size={16} />
         </button>
-        {project.film && (
-          <button
-            type="button"
-            className="button"
-            data-tip={tr("A look from motionhub to apply to the video")}
-            aria-pressed={library}
-            onClick={() => setCentre(library ? null : { kind: 'motions' })}
-          >
-            <Sparkles size={15} />
-            <Translated text="Motions" />
-            {counts?.motions ? <span className="tab-count">{counts.motions}</span> : null}
-          </button>
-        )}
-        {player.film && (player.film.voice || player.film.scenes.some((scene) => scene.lines.length > 0)) && (
-          <button
-            type="button"
-            className="button"
-            data-tip={tr("Speak the film’s lines in its voice")}
-            aria-pressed={voicing}
-            onClick={() => setCentre(voicing ? null : { kind: 'voice' })}
-          >
-            <Mic size={15} />
-            <Translated text="Voice" />
-          </button>
-        )}
-        <button
-          type="button"
-          className="button"
-          data-tip={tr("Web pages the agent reads and records for the film")}
-          data-key="B"
-          aria-pressed={browsing}
-          onClick={() => setCentre(browsing ? null : { kind: 'browser' })}
-        >
-          <Globe size={15} />
-          <Translated text="Browser" />
-        </button>
+
         {project.film &&
           (progress === null ? (
             <span className="export">
@@ -1167,7 +1105,7 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
           style={{
             // A panel put away keeps a rail in its column, as the folded timeline keeps its head.
             gridTemplateColumns: `${layout.assistant ? layout.left : RAIL}px minmax(0, 1fr) ${showSide ? layout.right : RAIL}px`,
-            // The library takes the stage's row and the timeline's as one.
+            // Full workspaces span both rows.
             gridTemplateRows: wide ? 'minmax(0, 1fr)' : rows,
           }}
         >
@@ -1187,6 +1125,10 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
           )}
           <section className="sheet assistant" aria-label={t("Assistant")} style={{ display: layout.assistant ? undefined : 'none' }}>
             <Assistant
+              task={task ?? undefined}
+              following={spaces.following}
+              onFollow={spaces.follow}
+              onWorkspaceRequest={spaces.request}
               ref={assistant}
               key={`${project.path}:${historyRevision}:${switches}`}
               active={active}
@@ -1228,7 +1170,7 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
               onPasteFiles={files => void addReferencesForMessage(() => window.studio.pathsOf(files).length
                 ? window.studio.addDroppedReferences(files) : window.studio.pasteReference(), files)}
               onAddReference={() => void addReferencesForMessage(() => window.studio.addReferences())}
-              onOpenPanel={(panel) => (panel === 'motions' ? setCentre({ kind: 'motions' }) : openSide(panel))}
+              onOpenPanel={panel => panel === 'motions' ? spaces.onOpen(panel) : openSide(panel)}
               onRemoveRef={(i) => {
                 const gone = refs[i];
                 briefRefs.current = briefRefs.current.filter((ref) => ref !== gone);
@@ -1267,8 +1209,18 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
               onHide={() => setLayout({ assistant: false })}
             />
           </section>
-          {code &&
-            (fileKind(code.path) === 'model' ? (
+          {(spaces.active === 'code' || spaces.pinned.includes('code')) && (
+            <Activity mode={spaces.active === 'code' ? 'visible' : 'hidden'}>
+            <div className="centre-wide code-workspace">
+              <aside className="sheet side"><div className="side-content">
+                <CodeFiles
+                  revision={build?.version ?? 0}
+                  open={code.path}
+                  onOpen={(path) => setCode({ path, focus: null })}
+                  onReference={reference}
+                />
+              </div></aside>
+              {(fileKind(code.path) === 'model' ? (
               <ModelView
                 path={code.path}
                 revision={build?.version ?? 0}
@@ -1282,8 +1234,13 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
             ) : (
               <CodeView path={code.path} revision={build?.version ?? 0} focus={code.focus} onClose={closeCentre} onReference={reference} />
             ))}
-          {voicing && player.film && (
-            <VoiceView
+            </div>
+            </Activity>
+          )}
+
+          {(voicing || spaces.pinned.includes('voice')) && player.film && (
+            <Activity mode={voicing ? 'visible' : 'hidden'}>
+            <VoiceView focusTarget={voiceTarget}
               film={player.film}
               t={player.t}
               playing={player.playing}
@@ -1292,7 +1249,7 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
               onSetUp={onVoiceSettings}
               onGenerate={(voice) => {
                 // The agent's turn is seen on the picture and in the assistant, so the voice makes way for it.
-                setCentre(null);
+                closeCentre();
                 generateNarration(voice);
               }}
               onOwnVoice={() => {
@@ -1305,24 +1262,27 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
               onReference={reference}
               onClose={closeCentre}
             />
+            </Activity>
           )}
           {browsing && <BrowserView onClose={closeCentre} />}
-          {library && (
-            <MotionLibrary
+          {(library || spaces.pinned.includes('motions')) && (
+            <Activity mode={library ? 'visible' : 'hidden'}>
+            <MotionLibrary focusTarget={motionTarget}
               disabled={busy || importing || checking || progress !== null}
               revision={build?.version ?? 0}
               onBusy={setImporting}
               canAsk={canAsk}
               onAsk={(text) => {
                 // The restyle is seen on the picture, so the library makes way for it.
-                setCentre(null);
+                closeCentre();
                 setAfterImport(text);
               }}
               onClose={closeCentre}
             />
+            </Activity>
           )}
           <Stage
-            hidden={centre !== null}
+            hidden={wide}
             player={player}
             build={build}
             marks={marks}
@@ -1381,38 +1341,22 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
               <span>{t("Project tools")}</span>
             </button>
           )}
-          <aside className="sheet side" aria-label={tr("Project tools")} style={{ display: showSide && !wide ? undefined : 'none' }}>
+          <aside className={`sheet side${expanded || inBook ? ' expanded-tool' : ''}`} aria-label={tr('Project tools')} style={{ display: expanded || inBook || (showSide && !wide) ? undefined : 'none' }}>
             <div className="side-content">
-              {/* The four tools at hand are tabs; History opens from the assistant and Checks from the status. */}
               <div className="side-tabs">
-                {side === 'history' || side === 'review' ? (
-                  <>
-                    <button type="button" className="icon-button" aria-label={tr("Back to the outline")} data-tip={tr("Back")} onClick={() => setSide('outline')}>
-                      <ArrowLeft size={15} />
-                    </button>
-                    <h2>{side === 'history' ? tr("Versions") : tr("Checks")}</h2>
-                  </>
-                ) : (
-                  <nav aria-label={tr("Project tools")}>
-                    {(
-                      [
-                        { id: 'outline', label: tr("Outline") },
-                        { id: 'assets', label: tr("Assets") },
-                        { id: 'code', label: tr("Code") },
-                        ...(project.film && series ? [{ id: 'playbook', label: tr("Playbook") } as const] : []),
-                      ] as const
-                    ).map(({ id, label }) => {
-                      const count = id === 'assets' ? counts?.assets : undefined;
-                      return (
-                        <button key={id} type="button" aria-pressed={side === id} onClick={() => setSide(id)}>
-                          {label}
-                          {count ? <span className="tab-count">{count}</span> : null}
-                        </button>
-                      );
-                    })}
+                {expanded || inBook ? <>
+                  <h2>{expanded ? tr('Asset library') : tr('Playbook')}</h2>
+                  <span className="spacer" />
+                  <button type="button" className="icon-button" aria-label={tr('Back to the picture')} data-tip={tr('Back to the picture')} onClick={closeCentre}><Minimize2 size={15} /></button>
+                </> : <>
+                  <nav aria-label={tr('Project tools')}>
+                    <button type="button" aria-pressed={side === 'outline'} onClick={() => setSide('outline')}>{tr('Outline')}</button>
+                    <button type="button" aria-pressed={side === 'assets'} onClick={() => setSide('assets')}>{tr('Assets')}{assetCount > 0 && <span className="tab-count">{assetCount}</span>}</button>
                   </nav>
-                )}
-                <span className="spacer" />
+                  <span className="spacer" />
+                  {side === 'assets' && <button type="button" className="icon-button" aria-label={tr('Asset library')} data-tip={tr('Asset library')} onClick={() => spaces.onOpen('assets')}><Maximize2 size={15} /></button>}
+                  <button type="button" className="icon-button" aria-pressed={side === 'history'} aria-label={tr('Versions')} data-tip={tr('Versions')} onClick={() => setSide('history')}><History size={15} /></button>
+                  <button type="button" className="icon-button" aria-pressed={side === 'review'} aria-label={tr('Checks')} data-tip={tr('Checks')} onClick={() => setSide('review')}><ListChecks size={16} />{found > 0 && <sup>{found}</sup>}</button>
                 <button
                   type="button"
                   className="icon-button"
@@ -1423,10 +1367,23 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
                 >
                   <PanelRightClose size={15} />
                 </button>
+                </>}
               </div>
-              {side === 'assets' ? (
-                <AssetsPanel disabled={busy || checking || progress !== null} revision={build?.version ?? 0} onBusy={setImporting} onReference={reference} />
-              ) : side === 'review' ? (
+
+              {(expanded || side === 'assets' || spaces.pinned.includes('assets')) && (
+                <Activity mode={expanded || (!wide && showSide && side === 'assets') ? 'visible' : 'hidden'}>
+                  <AssetsPanel expanded={expanded} focusTarget={assetTarget} disabled={busy || checking || progress !== null} revision={build?.version ?? 0} onBusy={setImporting} onReference={reference} />
+                </Activity>
+              )}
+              {inBook && series ? (
+                <PlaybookTab
+                  status={series}
+                  disabled={busy || progress !== null}
+                  onChanged={setSeries}
+                  onCover={() => void seriesAction(() => window.studio.coverPlaybook(), "Updated the playbook “{0}”")}
+                  onSaveAsOwn={makePlaybook}
+                />
+              ) : expanded ? null : side === 'review' ? (
                 <ReviewPanel
                   review={review}
                   verification={build?.verification}
@@ -1452,9 +1409,11 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
                   onSelect={select}
                   onReference={reference}
                   onPlay={player.playRange}
-                  onCode={(target) =>
-                    setCentre((was) => ({ kind: 'code', path: 'film.tsx', focus: { target, n: (was?.kind === 'code' ? (was.focus?.n ?? 0) : 0) + 1 } }))
-                  }
+                  onCode={(target) => {
+                    setCode(was => ({ path: 'film.tsx', focus: { target, n: (was.focus?.n ?? 0) + 1 } }));
+                    spaces.onOpen('code');
+                  }}
+
                 />
               ) : side === 'history' ? (
                 <HistoryPanel
@@ -1462,22 +1421,8 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
                   revision={build?.version ?? 0}
                   onRestored={restored}
                 />
-              ) : side === 'playbook' && series ? (
-                <PlaybookTab
-                  status={series}
-                  disabled={busy || progress !== null}
-                  onChanged={setSeries}
-                  onCover={() => void seriesAction(() => window.studio.coverPlaybook(), "Updated the playbook “{0}”")}
-                  onSaveAsOwn={makePlaybook}
-                />
-              ) : side === 'code' ? (
-                <CodeFiles
-                  revision={build?.version ?? 0}
-                  open={code?.path ?? null}
-                  onOpen={(path) => setCentre({ kind: 'code', path, focus: null })}
-                  onReference={reference}
-                />
-              ) : null}
+               ) : null}
+
             </div>
           </aside>
           <section

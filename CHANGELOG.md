@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-23 — See the agent’s work without leaving the video
+
+- **What:** Open workspaces from Tools, expand Assets to search the library, or keep Outline, Assets, Versions and Checks beside the picture. Tabs show the agent browsing, recording, finding motions or generating narration. Open a result from the conversation or turn on Follow the agent to switch views automatically.
+- **Why:** You can keep editing while the agent works, then inspect a result or step in when needed. Closing a workspace tab does not cancel the work.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** [Workspace design](docs/design.md#the-workspace)
+
 ## 2026-12-22 — Keep variable-rate clips in sync during export
 
 - **What:** Export keeps each picture on screen for its intended interval. A clip that still fails to draw is identified by name and time in the film.

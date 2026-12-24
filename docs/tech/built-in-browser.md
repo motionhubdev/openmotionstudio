@@ -1,6 +1,6 @@
 # The built-in browser
 
-> **Status:** Plan — slices 1, 4 and 5 built, slice 3's relay built · **Updated:** 2026-12-20
+> **Status:** Plan — slices 1, 4 and 5 built, slice 3's relay built · **Updated:** 2026-12-23
 
 How the agent browses the web inside the Studio to gather material and record a web product for a film: a view of the
 Studio's own, driven over Electron's debugger, that the person watches and can take over, and takes recorded as clips
@@ -45,9 +45,10 @@ with the cursor kept as data for the film to draw.
 
 ## What the person sees
 
-- **Browser** in the top bar (a globe, key B) opens the browser across the workspace beside the assistant, as Voice
-  and the motion library do, in place of the stage, the timeline and the project tools; the film stays loaded. Picture
-  (or Esc) goes back.
+- **Tools → Browser** (or B) opens the browser beside the assistant in place of the stage, timeline and project tools.
+  The film stays loaded. A workspace tab shows when the agent drives the browser and the elapsed time during a take,
+  even while the person edits the film. Closing that workspace tab neither closes the pages nor stops a take.
+  Picture or Esc returns to the video editor.
 - **Its head**: back, forward, reload, the address (the person may type one; it is a navigation of theirs and asks
   nothing), the page's title, and on the right the state: **The agent is browsing** in a cobalt pill with **Take over**
   while a browse tool runs; **Recording 0:12** with a red dot and **Stop** during a take; **You are browsing** with

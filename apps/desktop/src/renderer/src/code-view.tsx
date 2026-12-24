@@ -1,4 +1,4 @@
-// The code view: the project's files as a tree in the project tools, and the one opened across the stage, read-only,
+// The code workspace: a file tree beside the open file, read-only,
 // its syntax coloured. The film's code is the agent's to write; here it is read, copied, opened in the person's own
 // editor, and pointed at: lines picked go with the next message, and a scene, layer or line of the outline brings
 // the lines that write it into sight. A GLB opens in the Studio's model viewer instead, with whether the Blender scene
@@ -555,7 +555,6 @@ export function CodeFiles({
     });
   return (
     <div className="body code-files">
-      <p className="note">{tr("The video's code, read-only. Open a file to read it beside the assistant.")}</p>
       {managed > 0 && (
         <p className="note">
           <button type="button" className="link" onClick={() => setEvery(!every)}>

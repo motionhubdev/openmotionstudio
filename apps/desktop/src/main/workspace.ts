@@ -1863,6 +1863,11 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         });
       },
       ffmpeg: ffmpegPath,
+      showWorkspace: (request) => {
+        // The outside agent's server can outlive the turn. Only the current project's live editor gets this hint.
+        if (open !== state || !talking || talking.signal.aborted || !state.ask) throw new Error('No active editor turn.');
+        send(EVENTS.agent, { type: 'workspace-request', request } satisfies AgentEvent);
+      },
       // Shown in the composer while this project is open, and kept nowhere (applyEvent keeps no `suggestion`).
       suggest: (text) => {
         if (open === state) send(EVENTS.agent, { type: 'suggestion', text } satisfies AgentEvent);

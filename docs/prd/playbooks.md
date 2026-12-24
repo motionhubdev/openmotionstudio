@@ -1,6 +1,6 @@
 # Playbooks
 
-> **Status:** Plan · **Updated:** 2026-12-22
+> **Status:** Plan · **Updated:** 2026-12-23
 
 How a person who makes the same kind of film again and again works with the Studio: what a playbook is, how the first
 film becomes one, and how every film after it is made. How it is built is [the technical plan](../tech/playbooks.md).
@@ -124,10 +124,9 @@ page cannot reach every later film unseen.
 
 The film's window keeps one way in to its playbook and asks in the conversation; it gets no second mode.
 
-- **The playbook chip** beside the project's name (today the template chip) opens the **Playbook** tab. Its dot says
-  the playbook changed elsewhere (another film added a rule, its maker's update), not that something waits to be
-  carried back.
-- **A Playbook tab** in the project tools, beside Outline, Assets and Code: what this film has settled (read-only), the
+- **Tools → Playbook** opens a workspace beside the assistant. Its indicator means the playbook changed since the
+  person last looked, not that something waits to be carried back.
+- **The Playbook workspace** shows what this film has settled (read-only), the
   house rules (editable, those added in this film lit, **Add a rule**), the needs and which are met, the earlier films
   (each opened read-only), and the lessons waiting, kept small.
 - **In the conversation:** the opening from the playbook and the last film, the missing needs as a line, *Every film

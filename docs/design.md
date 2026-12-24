@@ -107,10 +107,9 @@ key where it has one.
 
 A top bar over a grid of panels (`project-view.tsx`):
 
-- **Top bar**: on the left where the person is and what it is: a Home icon (it brings Home forward
-  without closing the editor), a chevron, the task ring, the project's name (its path on hover; a double-click renames it in place) with its menu, and its
-  status (building, built with the last check's issue count, or does not build), which opens Checks. On the right what
-  to do with it: keyboard shortcuts (a question mark, the key that opens them, in a wide dialog with its groups side by side), the motion library (Motions, with how many the project holds), Voice (when the film has lines or a voice) and Export MP4, one vermilion split
+- **Top bar**: Home brings Home forward without closing the editor. Beside it are the project's name (hover for its
+  path, double-click to rename) and menu. The assistant's header carries the task ring. On the right are keyboard
+  shortcuts (?) and Export MP4, one vermilion split
   button whose chevron holds the other ways to export (a Remotion project), and which shows progress and cancels while
   running. While an export runs, a dialog over the whole window, which nothing but Cancel closes, says on the ground
   where it saves, the picture (size, rate, length), the sound's preset and, once written, the file's size; it lists its steps (done
@@ -121,7 +120,17 @@ A top bar over a grid of panels (`project-view.tsx`):
   left out. Its dialog offers Choose where to save at once, the check running beside it in one muted line; a film with
   sound says its loudness in one folded line ("Sound loudness: As mixed") that opens onto the app's select. The bar has no Settings button: OpenMotionStudio's settings are the app's, not the film's, and open in Home
   from Ctrl/⌘ , or from their row in the shortcuts dialog. The assistant's model menu and Voice can take the person
-  directly to the relevant setup page. Voice (`voice-view.tsx`) opens a view of its own across the
+  directly to the relevant setup page.
+- **Workspace tabs** sit between the project and export controls. Video editor stays open and reports preview updates
+  and failures. **Tools** opens Asset library, Motions, Voice (for a film with lines or a voice), Browser, Code and
+  Playbook (for a linked film). Each replaces the area beside the assistant. When space runs out, Tools lists overflow
+  tabs first; the current workspace and Video editor keep their places.
+- **Agent activity** can surface a temporary tab without selecting it: browsing or recording with elapsed time,
+  searching for or adding a motion, or generating narration with line progress. Visiting a tab keeps it open.
+  Closing it hides that activity, not the job. A request to participate is marked **Waiting for you**.
+  **Follow the agent** in the assistant header is off by default. Turn it on to switch to new activity or a requested
+  result when not playing, typing or in a menu or dialog. Choosing a workspace manually stops following.
+- **Voice** (`voice-view.tsx`) opens a view of its own across the
   workspace beside the assistant, as the motion library does, in place of the stage, the timeline and the project
   tools (the film stays loaded and plays out of sight): its head holds Picture (or Esc) back, its title and how many
   lines are voiced and waiting. In the middle the script read straight through, a card for each scene (its number,
@@ -164,10 +173,12 @@ A top bar over a grid of panels (`project-view.tsx`):
   what the agent will do, with Cancel and Change the film, which alone asks the agent. The agent writes it in film.tsx: a new rate keeps everything else, a frame of the same shape is scaled, and a new shape lays
   every scene out again; the scenes keep their lengths in seconds. It waits while the agent is not ready or is working.
   Full screen is the stage alone, picture and foot, with no corners; Esc or the button leaves it.
-- The **project tools** are three tabs, Outline, Assets (with how many it holds) and Code. The motion library opens
-  from the top bar across the workspace, in place of the stage, the timeline and the project tools. Dragging external files covers the editor with a tinted drop target above the preview. Dropping opens the assistant, shows preparation beside the composer and attaches references without sending; Start from a look, on an empty conversation, opens the motion library. Versions (the turns'
-  checkpoints) opens from the project's title menu and Checks from the status; either shows its title with a way back to
-  the tabs.
+- **Project tools** switch only the right panel: Outline and Assets (with its count), then icons for Versions and
+  Checks (with the issue count). Versions also opens from the project menu. Expand Assets to browse the same collection
+  in Asset library; both sizes offer search and filters for images, audio and fonts.
+  Dragging external files covers the editor with a tinted drop target above the preview. Dropping opens the assistant,
+  shows preparation beside the composer and attaches references without sending. Start from a look, on an empty
+  conversation, opens the motion library.
 - The assistant's width (280 to 560 px) and the right panel's (280 to 480 px) are dragged at their edges, and the
   timeline's height (120 to 420 px) at its top: the handles sit in the gaps between the panels and take the arrow keys
   too. The stage takes the height the timeline leaves, and keeps 200 px in a short window, where the timeline gives way. The timeline folds to its head, and the
@@ -267,7 +278,7 @@ shortcuts) and the content.
   under it when the window is narrow): a search (`/` goes to it, Escape clears it; it widens while used), a sort (recently opened,
   recently modified, name), then Group by playbook, on by default once any project came from a playbook. Grouped, each playbook is a heading over its own grid (films from none last); the heading
   opens the playbook's page. The grid loses a column at a time as the window narrows. A card is the project's cover (a still of its film from `.oms/cover.jpg`, drawn whole
-  on the stage's dark, so a portrait or square film is not cropped; else its initials), its name and when it was last opened. The cover, the sidebar's vertical line and the editor's title bar share a 13 px status ring:
+  on the stage's dark, so a portrait or square film is not cropped; else its initials), its name and when it was last opened. The cover, the sidebar's vertical line and the assistant header share a 13 px status ring:
   grey for editing, blue for work (filling with progress or turning when unknown), pulsing amber for attention, green for
   completion, red for failure and dashed grey for a stopped task. Reduced motion disables spinning and pulsing. Hover and screen readers give the status and any
   percentage. The caption describes the task in place of the last opening time. A
@@ -297,10 +308,9 @@ shortcuts) and the content.
   film's cover to take, while the stage plays that film), Versions and Files (each with its size, then what each film
   brings itself and what the playbook needs). A built-in playbook shows Method and Files; a catalog playbook not yet
   downloaded shows its poster and no tabs.
-- **In the editor**, a film made from a playbook has a chip beside its name: the playbook's name and version, a cobalt
-  dot when the film has lessons the playbook lacks. It opens to what the film started from, **Carry back what this
-  film taught**, and, for a playbook not the person's own, **Save as a playbook of my own**. A film from no playbook
-  saves one from the export menu.
+- **In the editor**, Tools → Playbook shows the linked playbook, its rules and what the film has settled. A marker
+  on the menu entry and open tab means the playbook changed since the last visit. The owner can use this film's cover;
+  for another maker's playbook, choose **Save as a playbook of my own**. A film from no playbook saves one from Export.
 - **Playbook cards** show the playbook's cover (`cover.jpg` in its folder, a frame of its film) without a play badge and play nothing; its
   page plays the film itself from its source, never a recording, so it is what a new film starts from. Using a built-in
   or catalog playbook copies it into a fresh workspace project; repeated names get numeric suffixes. A playbook's film
@@ -465,12 +475,12 @@ not agents or exports. Switching to another application leaves playback alone.
   unless the person folded or opened it; selecting something elsewhere opens its scene. Actions sit on a row's end
   on hover or focus, in the row's own colour with its text fading under them and muted until pointed at: Play (▷)
   and Ask on a scene, Solo (▷ in a square, playing the layer alone) and Ask on a layer, Ask on a line, and on each
-  Show its code (</>), which opens film.tsx across the stage at the lines that write it; Ask is @, as in the composer,
+  Show its code (</>), which opens film.tsx in Code at the lines that write it; Ask is @, as in the composer,
   since it adds the row to the message. A layer hovered here or on the
   timeline is lit in both, and its declared box drawn dashed on a cobalt tint on the picture while its scene is on screen.
 - **Motions** (`motion-library.tsx`, 动效库 in Chinese): a view of its own across the workspace beside the assistant,
-  in place of the stage, the timeline and the project tools (the film stays loaded out of sight); the top bar's
-  button, pressed while it is open, Picture or Esc go back. Its head holds the way back, its title, a search and a line
+  in place of the stage, the timeline and the project tools (the film stays loaded out of sight); Video editor,
+  Picture or Esc go back. Its head holds the way back, its title, a search and a line
   on what a motion is; under it the tags more than one motion shares, as chips (All, and one at a time). Then a grid
   of large posters, at least 220 px each: the project's motions first, marked In use or In this project, then
   motionhub's whole catalogue with how many the words and the tag leave; a poster pointed at for a moment plays its
@@ -481,8 +491,7 @@ not agents or exports. Switching to another application leaves playback alone.
   line in the lock go). Apply asks first, then takes the motion if the project does not hold it, goes back to the
   picture and asks the agent to restyle the film with it (`applyRequest`), keeping its words, scenes, order and timing.
 - **Code** (`code-view.tsx`): the project's files as a tree (folders first; motions/, media/ and voice/ start folded),
-  each code file opening across the stage in place of the picture, which keeps its film loaded out of sight, the timeline folding to its head while it is open (and opening again after, unless it was folded before), and a `.glb` there
-  in the model viewer; anything
+  beside a read-only file or the model viewer for a `.glb`. The film stays loaded out of sight. Anything
   else opens in its own program, a `.blend` as Open in Blender, a failure to open it shown above the tree with Show in folder beside it (on
   Windows a script or a program is never opened, since Windows would run it). A file the
   Studio recognises carries its Lucide icon and a quiet label at the row's end: Blender source (`.blend`, Shapes),
@@ -497,14 +506,14 @@ not agents or exports. Switching to another application leaves playback alone.
   and comments), and the lines asked for from the outline are lit in cobalt and brought to the middle. What is shown
   is read again when the film is rebuilt or the window comes back. A GLB whose Blender scene changed after it was
   exported says Outdated in ink, in place of its label, its whole sentence on hover.
-- **Model viewer** (`ModelView` in `code-view.tsx`): a `.glb` across the stage, in the code view's head (its path, its
+- **Model viewer** (`ModelView` in `code-view.tsx`): a `.glb` beside the file tree, in the code view's head (its path, its
   size in metres and its meshes, materials and animations, Add to your message, Show in folder), on the stage's ink
   below. The model turns slowly, framed whole from a little above, until the person drags it (orbit, scroll to zoom).
   The line under the head says where it was exported from (`Exported from blender/scene.blend`), that its source is
   unknown, or, in ink at 500, `Outdated: blender/scene.blend changed after this export`, followed, while MCP for Blender
   is on, by a link that puts a request to export it again in the composer, for the person to read and send. "Loading
   parts/scene.glb…" sits muted at the stage's foot while it loads; a load that fails is a callout naming the file.
-- **Assets** (`assets-panel.tsx`): images, fonts and sounds under `media/`, each a card dragged onto the picture (a
+- **Assets** (`assets-panel.tsx`): images, fonts and sounds under `media/`, each a card dragged from the side panel onto the picture (a
   mark where it falls, Put it here, with the asset as a reference) or onto the composer (a reference); @ on its corner
   adds it to the message. A sound plays in place with its length, a typeface shows itself (Aa 永), and a file the
   film's code names is marked In use. When some are not used, a line says how many, with Show only these. A file

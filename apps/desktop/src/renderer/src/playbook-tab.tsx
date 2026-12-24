@@ -1,5 +1,4 @@
-// The Playbook tab of a film made from a playbook (docs/tech/playbooks.md): what the film follows, beside it as it is
-// made. Its House rules, those this film added lit, each changed, removed or added here through the playbook's one
+// The linked playbook workspace (docs/tech/playbooks.md). Its House rules, those this film added lit, each changed, removed or added here through the playbook's one
 // writer; what it needs, met or missing here; the other films made from it and what each settled; the lessons waiting;
 // and the film's own notes, its film.md, read-only.
 

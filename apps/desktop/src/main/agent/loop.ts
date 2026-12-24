@@ -15,7 +15,7 @@ import {
   prunePictures,
   runTurn as runShared,
 } from '@motionhub/harness';
-import { type AgentEvent, type Notice, type Question, SUGGEST_TOOL, type TurnUsage } from '../../shared/api';
+import { type AgentEvent, type Notice, type Question, isDisplayTool, type TurnUsage } from '../../shared/api';
 import { type ToolContext, askOf, runTool } from './tools';
 
 export interface Turn extends Pick<SharedTurn, 'messages' | 'call' | 'save' | 'step' | 'signal'> {
@@ -235,8 +235,7 @@ export async function runTurn(
     onText: (text) => emit({ type: 'text', text }),
     onContext: (used) => emit({ type: 'context', used, ...(window ? { window } : {}) }),
     async run({ id, name, input }) {
-      // A plan is shown as the plan it gives (`plan`), and a suggestion in the composer (`suggestion`), not as a step.
-      const shown = name !== PLAN_TOOL && name !== SUGGEST_TOOL;
+      const shown = name !== PLAN_TOOL && !isDisplayTool(name);
       if (shown) emit({ type: 'tool', id, name, summary: summary(name, input), command: commandOf(name, input), at: moment(name, input), ask: question(name, input) });
       const outcome = await runTool(name, input, tools);
       if (shown) emit({ type: 'tool-result', id, ok: outcome.ok, text: outcome.text, image: outcome.image });

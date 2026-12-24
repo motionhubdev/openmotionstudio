@@ -31,6 +31,18 @@ describe('the Studio tools an outside agent gets', () => {
     expect(listed.result.tools.every((t) => typeof t.inputSchema === 'object')).toBe(true);
   });
 
+  it('offers the same display-only handoff for outside agents without operating the browser', async () => {
+    const showWorkspace = vi.fn();
+    const browser = { run: vi.fn() };
+    const request = { workspace: 'browser', participation: true, message: 'Please sign in.' };
+    const call = (args: object) => answer({ id: 1, method: 'tools/call', params: { name: 'show_workspace', arguments: args } }, { ...tools, showWorkspace, browser }, '1.0.0');
+    expect(await call(request)).toMatchObject({ result: { isError: false } });
+    expect(showWorkspace).toHaveBeenCalledWith(request);
+    expect(await call({ ...request, target: 'https://example.com' })).toMatchObject({ result: { isError: true } });
+    expect(showWorkspace).toHaveBeenCalledTimes(1);
+    expect(browser.run).not.toHaveBeenCalled();
+  });
+
   it('routes outside agents through the same repository store as the built-in agent', async () => {
     const getRepository = vi.fn(async () => '.oms/repos/github.com/acme/site/');
     const result = await answer({ id: 1, method: 'tools/call', params: { name: 'get_repository', arguments: { repo: 'acme/site', ref: 'main' } } }, { ...tools, getRepository }, '1.0.0');

@@ -1,6 +1,6 @@
 # Blender and live 3D
 
-> **Status:** Current · **Updated:** 2026-12-20
+> **Status:** Current · **Updated:** 2026-12-23
 
 How a project uses Blender for offline clips and portable live 3D without custom socket clients, disguised model files or unverified completion.
 
@@ -358,7 +358,7 @@ Electron UI run (`pnpm test:ui`), which could not start in a container that runs
 
 ### The model viewer and freshness
 
-- **The Studio's own GLB viewer.** A `.glb` row opens across the stage in the model viewer (`ModelView`), no longer
+- **The Studio's own GLB viewer.** In Code, a `.glb` opens beside the file tree in `ModelView`, no longer
   through the system's opener. A model may be an agent's output, so it is drawn as a film is: in a sandboxed frame on
   `oms-preview:` (ADR 0004), whose one new page, `oms-preview://film/model?file=<path>` (`MODEL_PAGE`, `serve.ts`), runs
   only `studio/model.js` (`src/preview/model.ts`, built with the preview core) under the film's policy, so it reaches

@@ -1,6 +1,6 @@
 # The assistant panel
 
-> **Status:** Current · **Updated:** 2026-12-21
+> **Status:** Current · **Updated:** 2026-12-23
 
 How the assistant panel was rebuilt around turns, in five slices, each its own pull request driven in the app: what each turn did, what it cost and how long it took, a composer that gathers what the next message carries, and the settings of the person's own coding agent. How it looks now is in `design.md`, how it works in `architecture.md`.
 
@@ -92,9 +92,9 @@ to leave the chip room.
     the next message resumes the session with them.
   - Codex: model (from `model/list`) and effort, sent on each `turn/start`.
   - The built-in agent keeps its provider's model.
-- **The header** carries the project's agent and model as a chip with a state dot (ready, signing in needed, missing),
-  opening the same menu the composer's picker opens today, with the model and effort to switch; the composer's picker
-  goes.
+- **The header** shows the project task ring and **Follow the agent**. The agent and model picker stays in the composer.
+  A `show_workspace` card offers a direct way to inspect a result. Opening it manually stops following, as does
+  choosing a [workspace](../design.md#the-workspace) in the top bar. A request to participate is not an approval.
 - **Tests**: the start arguments for each Claude Code setting, the `turn/start` fields for Codex, the settings' shape on
   disk.
 

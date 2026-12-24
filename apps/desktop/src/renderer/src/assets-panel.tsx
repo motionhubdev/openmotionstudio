@@ -4,8 +4,9 @@
 // those can be shown alone. The list is read again when the window comes back into focus or the film is rebuilt.
 
 import { SystemMessage, usePreferences } from './preferences';
-import { AtSign, Image, Music, Pause, Play, Plus, Trash2, Type, X } from 'lucide-react';
-import { type DragEvent, useEffect, useRef, useState } from 'react';
+import { AtSign, Image, Music, Pause, Play, Plus, Search, Trash2, Type, X } from 'lucide-react';
+import { type DragEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import './assets-panel.css';
 import type { Asset, Reference } from '../../shared/api';
 import { reason } from './reason';
 import { Dialog } from './dialog';
@@ -57,13 +58,15 @@ function Specimen({ asset }: { asset: Asset }) {
     const face = new FontFace(family, `url("${source(asset)}")`);
     face.load().then(
       (loaded) => {
+        if (!live) return;
         document.fonts.add(loaded);
-        if (live) setReady(true);
+        setReady(true);
       },
       () => undefined,
     );
     return () => {
       live = false;
+      document.fonts.delete(face);
     };
   }, [family]);
   return (
@@ -76,10 +79,14 @@ function Specimen({ asset }: { asset: Asset }) {
 export function AssetsPanel({
   disabled,
   revision,
+  expanded = false,
+  focusTarget,
   onReference,
   onBusy,
 }: {
   disabled: boolean;
+  expanded?: boolean;
+  focusTarget?: { id: string };
   /** The film's build, whose change may mean the film uses other files, or the agent added some. */
   revision: number;
   onReference(ref: Reference): void;
@@ -143,8 +150,49 @@ export function AssetsPanel({
       onBusy(false);
     }
   }
+  const [query, setQuery] = useState('');
+  const [kind, setKind] = useState<Asset['kind'] | 'all'>('all');
+  const grid = useRef<HTMLUListElement>(null);
+  const located = useRef<typeof focusTarget>(undefined);
   const unused = assets.filter((a) => !a.used);
-  const shown = unusedOnly && unused.length ? unused : assets;
+  const term = query.trim().toLowerCase();
+  const shown = assets.filter((asset) =>
+    (!unusedOnly || !unused.length || !asset.used) &&
+    (kind === 'all' || asset.kind === kind) && asset.name.toLowerCase().includes(term),
+  );
+  const playingVisible = playing !== null && shown.some((asset) => asset.path === playing);
+  useEffect(() => {
+    if (!playing) return;
+    if (!playingVisible) {
+      setPlaying(null);
+      return;
+    }
+    const sound = sounds.current[playing];
+    return () => sound?.pause();
+  }, [playing, playingVisible]);
+  useLayoutEffect(() => {
+    if (!focusTarget || located.current === focusTarget || loading) return;
+    const focusPath = focusTarget.id;
+    if (!assets.some(asset => asset.path === focusPath)) {
+      located.current = focusTarget;
+      setError(tr('Asset not found: {0}', { 0: focusPath }));
+      return;
+    }
+    const index = shown.findIndex((asset) => asset.path === focusPath);
+    if (index < 0) {
+      setQuery('');
+      setKind('all');
+      setUnusedOnly(false);
+      return;
+    }
+    const card = grid.current?.children[index]?.querySelector('button');
+    if (card) {
+      located.current = focusTarget;
+      setError('');
+      card.scrollIntoView({ block: 'nearest' });
+      card.focus({ preventScroll: true });
+    }
+  }, [focusTarget, assets, shown, loading]);
   async function bring() {
     if (disabled || importing) return;
     setImporting(true);
@@ -167,21 +215,33 @@ export function AssetsPanel({
     else sound.pause();
   }
   return (
-    <div className="body assets-panel">
-      <div className="panel-intro">
-        <span className="eyebrow">{tr("Make it your own")}</span>
-        <h2>{tr("Your images, type and sound.")}</h2>
-        <p>{tr("Drag one onto the picture to put it there, or onto the message to talk about it.")}</p>
-      </div>
+    <div className="body assets-panel" data-expanded={expanded}>
       <div className="asset-actions">
+        {!!assets.length && (
+          <label className="asset-search">
+            <Search size={14} />
+            <input type="search" value={query} placeholder={tr("Search assets")} aria-label={tr("Search assets")}
+              onChange={(event) => setQuery(event.target.value)} />
+          </label>
+        )}
         <button className="button" disabled={disabled || importing} onClick={() => void bring()}>
           <Plus size={14} />
           {importing ? tr("Importing…") : tr("Import files")}
         </button>
       </div>
-      <p className="note">
-        {tr("Copied into")} <span className="mono">media/</span>{tr(". Originals stay where they are. Images, fonts, music and sound effects, up to 50 MB each.")}
-      </p>
+      {assets.length ? (
+        <div className="asset-kinds">
+          {([['all', tr("All")], ['image', tr("Images")], ['audio', tr("Audio")], ['font', tr("Fonts")]] as const).map(([id, label]) => (
+            <button type="button" key={id} className="quiet" aria-pressed={kind === id} onClick={() => setKind(id)}>
+              {label}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <p className="note">
+          {tr("Copied into")} <span className="mono">media/</span>{tr(". Originals stay where they are. Images, fonts, music and sound effects, up to 50 MB each.")}
+        </p>
+      )}
       {error && (
         <p role="alert" className="callout">
           <SystemMessage text={error} error />
@@ -206,7 +266,8 @@ export function AssetsPanel({
             </button>
           </div>
         )}
-        <ul className="asset-grid">
+        {!shown.length && <p className="note" role="status">{tr("No matching assets")}</p>}
+        <ul className="asset-grid" ref={grid}>
           {shown.map((asset) => (
             <li
               key={asset.path}

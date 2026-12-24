@@ -15,7 +15,7 @@ const BLANK: BrowserState = { url: '', title: '', loading: false, canGoBack: fal
 const tabName = (tab: BrowserState['tabs'][number]) => tab.title || tab.url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/.*$/, '');
 
 /** Whether something of the Studio's is open over the page's box, which the native view would hide. */
-const covered = () => !!document.querySelector('dialog[open], [role=dialog], .dialog, .menu, .studio-settings');
+const covered = () => !!document.querySelector('dialog[open], [role=dialog], .dialog, .menu, [role=menu], .studio-settings');
 
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 

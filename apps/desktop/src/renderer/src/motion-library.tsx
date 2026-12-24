@@ -74,6 +74,7 @@ type Shown = { id: string; name: string; line: string; fit: string; tags: string
 type Confirm = { kind: 'apply' | 'remove'; id: string; name: string; held: boolean };
 
 export function MotionLibrary({
+  focusTarget,
   disabled,
   revision,
   onBusy,
@@ -81,6 +82,7 @@ export function MotionLibrary({
   onAsk,
   onClose,
 }: {
+  focusTarget?: { id: string };
   disabled: boolean;
   /** The film's build, whose change may mean the film uses another motion. */
   revision: number;
@@ -92,7 +94,10 @@ export function MotionLibrary({
   onClose(): void;
 }) {
   const { t: tr } = usePreferences();
-  const [held, setHeld] = useState<ProjectMotion[]>([]);
+  const [held, setHeld] = useState<ProjectMotion[] | null>(null);
+  useEffect(() => {
+    if (focusTarget) setOpen(focusTarget.id);
+  }, [focusTarget]);
   const library = useCatalogue(readMotions);
   const catalogue = library.data?.entries ?? null;
   const [words, setWords] = useState('');
@@ -141,7 +146,7 @@ export function MotionLibrary({
     }, 350);
   }
 
-  const holds = new Map(held.map((m) => [m.id, m]));
+  const holds = new Map((held ?? []).map((m) => [m.id, m]));
   const fromHub = new Map((catalogue ?? []).map((m) => [m.id, m]));
   const shown = (id: string): Shown | null => {
     const hub = fromHub.get(id);
@@ -229,7 +234,7 @@ export function MotionLibrary({
     </li>
   );
 
-  const ours = held.map((m) => shown(m.id)).filter((m): m is Shown => !!m);
+  const ours = (held ?? []).map((m) => shown(m.id)).filter((m): m is Shown => !!m);
   return (
     <div className="centre-view centre-wide motion-library">
       <div className="library-head">
@@ -269,6 +274,9 @@ export function MotionLibrary({
         <p className="callout" role="alert">
           <SystemMessage text={error} error />
         </p>
+      )}
+      {held && !library.busy && !opened && focusTarget && open === focusTarget.id && (
+        <p className="callout" role="status">{tr("Motion not found: {0}", { 0: open })}</p>
       )}
       <div className={`library-body${opened ? ' with-detail' : ''}`}>
         <div className="library-scroll">

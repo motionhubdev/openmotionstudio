@@ -73,7 +73,15 @@ async function input(wc, selector, value) {
 async function choice(wc, label, option) { await click(wc,'[role="combobox"][aria-label="'+label+'"]'); await js(wc, '('+(option=>[...document.querySelectorAll('[role="option"]')].find(e=>e.textContent===option)?.click()).toString()+')('+JSON.stringify(option)+')'); await sleep(150); }
 async function shot(wc,name) {
   // Hidden Chromium windows can otherwise return the preceding compositor frame.
-  const win = BrowserWindow.fromWebContents(wc);
+  const host = editorWindow(wc);
+  const win = host ?? BrowserWindow.fromWebContents(wc);
+  // A child view of a never-shown BaseWindow has no compositor surface on Windows.
+  if (host && process.platform === 'win32') {
+    host.setOpacity(0);
+    host.setIgnoreMouseEvents(true);
+    host.setSkipTaskbar(true);
+    host.showInactive();
+  }
   const [w,h] = win.getSize(); win.setSize(w+1,h); await sleep(150); win.setSize(w,h); await sleep(150);
   await fs.writeFile(path.join(temp,name+'.png'),(await wc.capturePage({},{stayHidden:true})).toPNG());
 }
@@ -267,6 +275,38 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   assert(await has(editor,'[aria-label="键盘快捷键"]') && await has(home,'.playbook-page'), 'playbook page must remain in Home');
   assert.equal(await js(home,'window.studio.currentProject()'),null);
   assert(editorWindow(editor).isFocused() && !win.isFocused(), 'editor gets focus');
+  const visible = selector => js(editor,'!!document.querySelector('+JSON.stringify(selector)+')?.checkVisibility()');
+  async function workspace(id) {
+    await until(()=>has(editor,'[data-workspace="'+id+'"] .wn-open[aria-current=page]'),'active workspace: '+id);
+    const blocked = await js(editor,'('+(()=> [...document.querySelectorAll('.wn-open[aria-current], [data-workspace=edit] .wn-open, .wn-tools, .export > button')].filter(el=>{
+      const r = el.getBoundingClientRect();
+      return !r.width || r.left<0 || r.right>innerWidth || !el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+    }).map(el=>el.outerHTML.slice(0,120))).toString()+')()');
+    assert.deepEqual(blocked, [], 'workspace controls must be visible and clickable: '+blocked);
+  }
+  await workspace('edit');
+  assert.equal(await js(editor,'document.documentElement.dataset.theme'),'light');
+  await until(()=>has(editor,'.play:enabled'),'playable video');
+  await shot(editor,'editor-light');
+  if (await has(editor,'.rail-side')) await click(editor,'.rail-side');
+  await click(editor,'.side-tabs nav button:last-child');
+  await button(editor,'素材库','.side-tabs ');
+  await workspace('assets');
+  assert(await visible('.assets-panel[data-expanded=true]'));
+  await shot(editor,'assets-light');
+  await button(editor,'返回画面','.side-tabs ');
+  await workspace('edit');
+  assert(await visible('.assets-panel[data-expanded=false]'));
+  await click(editor,'.side-tabs nav button:first-child');
+  await click(editor,'.wn-tools');
+  await button(editor,'代码','.wn-menu ');
+  await workspace('code');
+  await until(()=>js(editor,'document.querySelector(".code-tree")?.innerText.includes("film.tsx") && !!document.querySelector(".code-text .code-line")'),'film source and file tree');
+  assert(await visible('.code-tree') && await visible('.code-text'));
+  await shot(editor,'code-light');
+  await click(editor,'[data-workspace=edit] .wn-open');
+  await workspace('edit');
+  pass('workspace navigation, expanded assets, restored side panel and code tree');
   await button(editor,'首页');
   await until(()=>win.isFocused(),'Home button focuses Home');
   assert(await has(home,'.playbook-page'), 'Home button lost the playbook page');
@@ -291,6 +331,18 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
     return requests[0].tools.map(t => t.function.name);
   };
   const textOfTools = () => JSON.stringify(requests.at(-1)?.messages.at(-1)).slice(0,400);
+  await runCommand('Show the file', undefined, { name: 'show_workspace', args: { workspace: 'code', target: 'film.tsx', participation: true, message: 'Check the source.' } });
+  await until(()=>has(editor,'[data-workspace=code][data-state=pending]'),'agent request on the code tab');
+  await workspace('edit');
+  await click(editor,'.approval-card .button');
+  await workspace('code');
+  await click(editor,'[data-workspace=edit] .wn-open');
+  await button(editor,'跟随智能体');
+  await runCommand('Show assets', undefined, { name: 'show_workspace', args: { workspace: 'assets' } });
+  await workspace('assets');
+  await click(editor,'[data-workspace=edit] .wn-open');
+  assert(await has(editor,'[aria-label="跟随智能体"][aria-pressed=false]'));
+  pass('agent can offer a workspace without taking focus; following yields to manual navigation');
   const plan = await runCommand('Plan five shots', undefined, { name: 'read_command', args: { id: 'storyboard' } });
   assert(plan.includes('read_command') && textOfTools().includes('storyboard'), 'load the storyboard instructions on demand');
   const review = await runCommand('/review', 'builtin:review', { name: 'check' }, { name: 'verify_film' });
@@ -309,11 +361,26 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   pass('a recorded clip in the Studio export');
   const originalHost = editorWindow(editor);
   originalHost.focus();
+  await button(editor,'关闭','dialog[open] ');
   await button(editor,'键盘快捷键'); await button(editor,'打开设置');
   await until(()=>has(home,'.studio-settings .general-settings'),'editor opens global settings in Home');
   assert(win.isFocused() && !await has(editor,'.studio-settings') && (await text(home)).includes('偏好设置应用于所有 OpenMotionStudio 窗口'));
   await choice(home,'主题','深色');
   await until(async()=>await js(editor,'document.documentElement.dataset.theme')==='dark','cross-window theme');
+  const normalSize = originalHost.getSize();
+  originalHost.setSize(960,700);
+  await until(()=>js(editor,'innerWidth<=1000'),'compact editor');
+  await shot(editor,'editor-dark-compact');
+  await workspace('edit');
+  await click(editor,'.wn-tools');
+  await button(editor,'代码','.wn-menu ');
+  await workspace('code');
+  await until(()=>visible('.code-text'),'visible code in compact mode');
+  await shot(editor,'code-dark-compact');
+  await click(editor,'[data-workspace=code] .wn-close');
+  await workspace('edit');
+  originalHost.setSize(...normalSize);
+  pass('compact dark workspace selection and close');
   await button(home,'返回原页面');
   assert.equal((await js(editor,'window.studio.currentProject()')).path,project.path);
   assert.equal(editorWindow(editor),originalHost);

@@ -40,6 +40,29 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
+describe('show_workspace', () => {
+  it('offers a location without acting on it or assuming participation', async () => {
+    const showWorkspace = vi.fn();
+    for (const [workspace, target] of [['assets', 'media/image.png'], ['edit', 'intro'], ['code', 'parts/title.tsx'], ['voice', 'intro-1'], ['motions', '@hub/calm']]) {
+      expect(await runTool('show_workspace', { workspace, target }, { ...ctx, showWorkspace })).toMatchObject({ ok: true });
+      expect(showWorkspace).toHaveBeenLastCalledWith({ workspace, target, participation: false });
+    }
+    expect(ctx.useMotion).not.toHaveBeenCalled();
+  });
+
+  it('rejects commands, unsafe locations and ambiguous participation requests before dispatch', async () => {
+    const showWorkspace = vi.fn();
+    for (const input of [
+      { workspace: 'shell' }, { workspace: 'browser', action: 'click' }, { workspace: 'playbook', target: 'x' },
+      { workspace: 'assets', target: 'film.tsx' }, { workspace: 'code', target: 'file:///private' },
+      { workspace: 'code', target: 'parts/../secret' }, { workspace: 'code', target: '.oms/state' },
+      { workspace: 'code', target: 'C:\\secret' }, { workspace: 'edit', participation: true },
+      { workspace: 'voice', participation: 'true' }, { workspace: 'browser', message: 'x'.repeat(201) },
+    ]) expect(await runTool('show_workspace', input, { ...ctx, showWorkspace })).toMatchObject({ ok: false });
+    expect(showWorkspace).not.toHaveBeenCalled();
+  });
+});
+
 describe('projectPath', () => {
   it('keeps every path inside the project', () => {
     for (const path of ['../x', '/etc/passwd', 'parts/../../x', '']) {

@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-22
+> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-23
 
 The components of the Studio and what each owns, the film, the agent and its providers, what is expensive to change, and the order of work.
 
@@ -455,7 +455,7 @@ with `propose_change`, each written at once on the person's card, and keeps what
 built-in one is copied there for its first film, and a project imported or opened that names one from elsewhere has it
 taken in, or dropped where it is nowhere. Home's playbooks page lists My playbooks, each with a page of its own (method, films, versions, files),
 and under Discover the built-in ones and the catalog's; My projects says which playbook each film came from, and the
-editor's playbook chip gives the playbook the film's cover. `oms playbook` does the same from a terminal.
+editor's Playbook workspace lets the owner use the film's cover for the playbook. `oms playbook` does the same from a terminal.
 
 Before either, a check **reminds** the person of what only they can confirm (`film/reminders.ts`): files in `media/`
 that the film's sources name and `media/credits.json` does not list (their licence and credit), and the figures its
@@ -531,7 +531,10 @@ conversation and the tools, tool calls are executed in `main`, their results app
   order, with `loop` the frames at 0 s and at the film's end compared per 16-pixel square within a stated tolerance,
   for a film with three.js or a `.glb` its first second exported to an MP4; kept in `.oms/verified.json` against the
   film's content revision, which every successful build measures again and the review panel shows as verified, stale
-  or not verified, ADR 0043); `still(time)` (the frame as a picture); `search_motions`, `use_motion`; `ask_person` (one question with up
+  or not verified, ADR 0043); `still(time)` (the frame as a picture); `search_motions`, `use_motion`;
+  `show_workspace` (a display request from the built-in agent or Studio MCP, optionally targeting a scene, asset,
+  motion, line or project file; Browser and Playbook take no target. Participation requires a message. The editor
+  decides whether to switch; the request neither authorizes an action nor waits for an answer); `ask_person` (one question with up
   to four answers, which ends the turn: the person's answer is their next message; the card is drawn from the call,
   and from the Studio's server that took it, an `asked` event, for an agent whose call does not carry its input); `update_plan` (the turn's plan,
   whole, emitted as a `plan` event with a revision rising from 1, for work of several steps); `suggest_next(text)` (the
@@ -677,7 +680,7 @@ src/main/agent/
                      plugin says its vendor installs it (a program, or an npm install's script and the node beside
                      it), its version against the plugin's, Claude Code's sign-in, and the folders an agent's own
                      settings trust
-  studio-mcp.ts      the MCP server one session reaches: check, still, search_motions, use_motion, ask_person, suggest_next,
+  studio-mcp.ts      the MCP server one session reaches: check, still, search_motions, use_motion, ask_person, show_workspace, suggest_next,
                      export_film,
                      over streamable HTTP on 127.0.0.1 at a random port behind a secret path, refusing any request
                      with an Origin, gone when the session ends; and at /<id> beside it each of the person's MCP
@@ -787,9 +790,10 @@ src/main/agent/
 
 ## The UI
 
-Built: Home, a top bar, and the assistant, the stage, the motion panel and the transport with the timeline as
-panels whose sizes the person drags and the app keeps; the look and the layout are [the design](../design.md). The
-panels, built and planned, each a projection of the project:
+The editor keeps the assistant beside the selected [workspace](../design.md#the-workspace). Video editor combines
+preview and timeline with Outline, Assets, Versions and Checks. Tools opens the asset library, Motions, Voice,
+Browser, Code or Playbook as available. Browser state, motion tool calls and narration progress feed activity tabs
+independently of the selected workspace. The panels, built and planned, each show a part of the project:
 
 | Panel | What it does | Writes |
 | --- | --- | --- |
@@ -798,7 +802,7 @@ panels, built and planned, each a projection of the project:
 | **Voice** | A view across the workspace: the script by scene, each line played in place and added to the message, and the voice and voicing beside it (built) | Through `voiceFilm` and the agent |
 | **Motion** | A view across the workspace: the project's motions as poster cards, each marked used when the film's code names it (`projectSource`); one opened shows its colours, its components with their previews and its MOTION.md (`motionDetail`); the whole catalogue from the start, narrowed by words and tags, a reel played on a poster pointed at; Apply to the video takes a motion and asks the agent to restyle the film with it; a hub motion the film does not use is removed with its line in the lock (`removeMotion`) (built) | Through `useMotion`, `removeMotion` and the agent |
 | **Browser** | A view across the workspace: back, forward, reload, the address the person may type, and while the agent drives it, The agent is browsing, or Recording with Stop the take; the page itself is the main process's view over the pane's box, put away under a dialog or menu, and the take's own frames shown while it records ([built-in browser](built-in-browser.md)) (built) | Through `browse` and the agent |
-| **Code** | The project's files as a tree (`projectFiles`, without dot folders or node_modules, then the managed `.oms/jobs/` walked last and folded away unless every file is asked for), each recognised as Blender source, Blender script, 3D model or clip (`fileKind` in `shared/api.ts`), a code file read-only across the stage with its syntax coloured by sugar-high (`readProjectFile`: text up to 1 MB, inside the project, through no symbolic link), opened in the person's own program (`openProjectFile`, refusing with why when no program opens it, and on Windows refusing a file the opener would run rather than open, `runsWhenOpened`) or shown in its folder (`showProjectFile`, `shell.showItemInFolder`); a model or a clip goes with the message as an `asset` reference naming its project path, which `readReferences` refuses outside the project; the outline's rows show the lines of film.tsx that write them (`filmSpans`, now in `shared/spans.ts`), and lines selected go with the message as a `code` reference (built) | Nothing: lines picked go to the agent |
+| **Code** | The project's files as a tree (`projectFiles`, without dot folders or node_modules, then the managed `.oms/jobs/` walked last and folded away unless every file is asked for), each recognised as Blender source, Blender script, 3D model or clip (`fileKind` in `shared/api.ts`), a code file read-only beside the tree with its syntax coloured by sugar-high (`readProjectFile`: text up to 1 MB, inside the project, through no symbolic link), opened in the person's own program (`openProjectFile`, refusing with why when no program opens it, and on Windows refusing a file the opener would run rather than open, `runsWhenOpened`) or shown in its folder (`showProjectFile`, `shell.showItemInFolder`); a model or a clip goes with the message as an `asset` reference naming its project path, which `readReferences` refuses outside the project; the outline's rows show the lines of film.tsx that write them (`filmSpans`, now in `shared/spans.ts`), and lines selected go with the message as a `code` reference (built) | Nothing: lines picked go to the agent |
 | **Timeline** | Read-only: a ruler to seek on (the moment under the pointer named with its scene), the film's scenes, each with a strip of its frames (a scene clicked seeks to its start), the marks (a drag along their lane marks a stretch), the check's issues at their moments (clicked, to the assistant) and the playhead; zoom about the pointer, a view that follows the playhead while it plays, and a chip that brings back a playhead out of view (built) | Nothing |
 | **Export** | Queue, progress, open the file | Nothing |
 | **Settings** | Pages in Home, reached from its sidebar or by a request from an editor: General (theme, language, launch at login), providers and keys in two panes, with a connection test (`testProvider`: one call as the form stands, asking for a tool call, with the typed key or the stored one; the reply carries no key), and the person's own coding agents with where each stands and the one action that fixes it (built); permissions are planned | App settings |

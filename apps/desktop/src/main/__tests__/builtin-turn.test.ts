@@ -244,6 +244,22 @@ describe('one visible conversation for every agent', () => {
     await Promise.all(workspaces.splice(0).map((w) => w.close()));
   });
 
+  it('sends a workspace request to the active window once, never as a replayable conversation step', async () => {
+    const w = window();
+    const workspace = createWorkspace(w as never, vi.fn());
+    workspaces.push(workspace);
+    await workspace.open(projectAt(dir));
+    const request = { workspace: 'code', target: 'film.tsx', participation: false };
+    let calls = 0;
+    mocks.calling = async () => ++calls === 1
+      ? reply([{ type: 'tool_use', id: 'display', name: 'show_workspace', input: request }], 'tool_use')
+      : reply([{ type: 'text', text: 'Here.' }]);
+    expect(await call(workspace, CHANNELS.sendMessage, 'Show code', [], [], 1)).toEqual({ ok: true });
+    const events = w.webContents.send.mock.calls.filter(([channel]) => channel === EVENTS.agent).map(([, event]) => event as AgentEvent);
+    expect(events.filter(event => event.type === 'workspace-request')).toEqual([{ type: 'workspace-request', request }]);
+    expect(kinds(await shown(workspace))).toEqual(['user:Show code', 'assistant:Here.']);
+  });
+
   it('keeps a built-in turn’s items, its plan among them, in .oms/agent.json and gives them back after a reload', async () => {
     const first = await opened();
     expect(await call(first, CHANNELS.sendMessage, 'Make a film', [], [], 1)).toEqual({ ok: true });

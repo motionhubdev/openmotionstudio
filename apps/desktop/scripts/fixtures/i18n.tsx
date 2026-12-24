@@ -44,7 +44,8 @@ function publishUpdate(change: Partial<StudioUpdate>) {
   update = { ...update, ...change };
   updateListeners.forEach(listener => listener(update));
 }
-let agentEvent = (_event: unknown) => {};
+const agentListeners = new Set<(event: unknown) => void>();
+const agentEvent = (event: unknown) => agentListeners.forEach(listen => listen(event));
 const installed = new Map<string, string>();
 let personal = false;
 let offline = false;
@@ -87,7 +88,10 @@ const api = {
   },
   skillCommands: async () => [breakdown, remake, extract].filter(p => installed.has(p.id)).map(p => ({ ...p, current: installed.get(p.id) })),
   onSettingsChanged: (listener: () => void) => { settingsListeners.add(listener); return () => settingsListeners.delete(listener); },
-  onAgentEvent: (listen: typeof agentEvent) => { agentEvent = listen; return () => {}; },
+  onAgentEvent: (listen: typeof agentEvent) => { agentListeners.add(listen); return () => agentListeners.delete(listen); },
+  browserState: async () => ({ driver: 'person' }),
+  onBrowserState: () => () => {},
+  onVoiceProgress: () => () => {},
   messageQueue: async () => queue,
   onMessageQueue: (listener: typeof queueListener) => { queueListener = listener; return () => {}; },
   steerAgent: async (text: string) => { steered.push(text); return true; },
@@ -504,7 +508,7 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   assert(text().includes('Encoder <failed-output> refused') && !document.querySelector('failed-output'), 'Failure details must be available as text');
   await action(() => updateTasks([{ project, status: 'waiting' }]));
   assert(!text().includes('Encoder'), 'A new task must replace the previous result');
-  assert(document.querySelector('.topbar .task-ring.waiting') && !hasDraft(), 'Waiting is not a draft and needs an editor status ring');
+  assert(document.querySelector('.assistant .task-ring.waiting') && !hasDraft(), 'Waiting is not a draft and needs an editor status ring');
   const transfer = new DataTransfer();
   transfer.items.add(new File(['example'], 'intro.mp4', { type: 'video/mp4' }));
   const drag = (selector: string, event: string, dataTransfer = transfer) => action(() => {
@@ -565,7 +569,8 @@ const nav = async (label: string) => action(() => { const found = Array.from(doc
   await action(() => button('关闭').click());
   if (document.querySelector('.rail-side')) await action(() => button('显示创作工具').click());
   await action(() => button('素材').click());
-  assert(text().includes('图片、字体与声音') && text().includes('原始文件保持不变'), 'Assets help not localized');
+  assert(text().includes('导入文件') && text().includes('原始文件保持不变'), 'Assets help not localized');
+  await action(() => button('工具').click());
   await action(() => button('动效库').click());
   assert(text().includes('动效来自 motionhub'), 'Motions intro not localized');
   await switchLanguage('en');

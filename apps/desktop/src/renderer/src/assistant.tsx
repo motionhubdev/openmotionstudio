@@ -11,13 +11,15 @@ import { isRateLimit } from '../../shared/rate-limit';
 import { SystemMessage, Translated, usePreferences } from './preferences';
 import { type CSSProperties, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type Ref, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import {
-  Loader, AlertTriangle, ArrowUp, ListEnd, AtSign, AudioLines, Ban, BookOpen, Check, ChevronDown, ShieldQuestion, ChevronLeft, ChevronRight, Clapperboard, Clock,
+  ScanEye, Loader, AlertTriangle, ArrowUp, ListEnd, AtSign, AudioLines, Ban, BookOpen, Check, ChevronDown, ShieldQuestion, ChevronLeft, ChevronRight, Clapperboard, Clock,
   Download, FilePen, FileText, Globe, Image, ListChecks, MessageCircleQuestion, Search, Settings2, ShieldCheck, Sparkles, SquareTerminal, Copy,
   FoldVertical, ListRestart, PanelLeftClose, Plus, RotateCcw, Square, Type, Wrench, X, type LucideIcon,
 } from 'lucide-react';
 import {
   ofPicture,
   type AgentEvent,
+  type ProjectTask,
+  type WorkspaceRequest,
   type ApprovalAnswer,
   type AgentKind,
   type AgentModel,
@@ -74,11 +76,15 @@ import { ModelList, useServiceModels, wayOf } from './model-service';
 import { ModelCatalogueNotice } from './catalogue';
 import { Marker, PlanCard, TitleCard, TitleMarker } from './plan';
 import { DraftCard } from './playbook-draft';
+import { TaskRing } from './task-ring';
+import { useWorkspaceLabels } from './workspace-nav';
+import './assistant-head.css';
 
 /** How much of the agent's thinking the progress row holds: its newest characters, the rest let go. */
 const THOUGHT_KEPT = 1200;
 
 export function apply(items: Row[], event: AgentEvent, before: FilmInfo | null): Row[] {
+  if (event.type === 'workspace-request') return [...items, { kind: 'workspace-request', request: event.request }];
   // The turn rows stay where they are; the transcript's own items take the event as everywhere else.
   if (event.type === 'end')
     return [
@@ -87,7 +93,7 @@ export function apply(items: Row[], event: AgentEvent, before: FilmInfo | null):
     ];
   // An event about a row already drawn changes that row: a call's result, an answer, a draft saved.
   if (event.type === 'tool-result' || event.type === 'approval-done' || event.type === 'title-answered' || event.type === 'playbook-draft-saved' || event.type === 'skill-draft-saved')
-    return items.map((item) => (item.kind === 'turn' ? item : applyEvent([item], event)[0]!));
+    return items.map((item) => (item.kind === 'turn' || item.kind === 'workspace-request' ? item : applyEvent([item], event)[0]!));
   // A later plan replaces the turn's earlier one where it stands.
   if (event.type === 'plan' || event.type === 'asked') return applyEvent(items as ChatItem[], event);
   const last = items[items.length - 1];
@@ -952,6 +958,10 @@ interface Props {
   /** Adds files to the project's references and to the next message. */
   onAddReference(): void;
   /** Opens the project's assets or the motion library beside the stage. */
+  task?: ProjectTask;
+  following: boolean;
+  onFollow(enabled: boolean): void;
+  onWorkspaceRequest(request: WorkspaceRequest, manual: boolean): void;
   onOpenPanel(panel: 'assets' | 'motions'): void;
   focusRequest: number;
   /** What the person asked for on Home when they created the project: the first message, sent once it can go. */
@@ -1052,6 +1062,10 @@ export function Assistant({
   onReference,
   onPasteFiles,
   onAddReference,
+  task: projectTask,
+  following: followingAgent,
+  onFollow,
+  onWorkspaceRequest,
   onOpenPanel,
   focusRequest,
   brief,
@@ -1304,6 +1318,8 @@ export function Assistant({
     setItems(rows => [...rows, { kind: 'user', text, at: Date.now(), marks: shown, refs, version, ...skillsSaid }]);
     setHeldSkills(skills);
   }
+  const workspaceLabels = useWorkspaceLabels();
+  const receiveWorkspace = useEffectEvent((request: WorkspaceRequest) => onWorkspaceRequest(request, false));
   const queuedStart = useEffectEvent((item: QueuedMessage) => {
     startTurn(item);
   });
@@ -1341,6 +1357,7 @@ export function Assistant({
     }, notice);
     const stop = window.studio.onAgentEvent((event) => {
       events++;
+      if (event.type === 'workspace-request') receiveWorkspace(event.request);
       if (event.type === 'retrying') {
         setRetrying({ ...(event.why ? { why: event.why } : {}) });
         return;
@@ -1674,7 +1691,7 @@ export function Assistant({
   const failing = working ? failingRun(items) : null;
   /** The agent's question still waiting for its answer, whatever the agent said or did after asking it. */
   const liveQuestion = working && items.slice(turnFrom).find((row): row is Tool => row.kind === 'tool' && !!row.interview && !row.result);
-  const unanswered = working ? undefined : openQuestion(items)?.id;
+  const unanswered = working ? undefined : openQuestion(items.filter(row => row.kind !== 'workspace-request'))?.id;
   const pendingAsk = (unanswered && drawn.find((block): block is Extract<typeof block, { kind: 'ask' }> => block.kind === 'ask' && block.tool.id === unanswered)) || null;
   /** Whether the person chose to write their own answer to it, which brings the composer back. */
   const continuing = pendingAsk ? taskSkill : undefined;
@@ -1705,6 +1722,17 @@ export function Assistant({
           <PanelLeftClose size={15} />
         </button>
         <h2 className="visually-hidden"><Translated text="Assistant" /></h2>
+        {projectTask && <TaskRing task={projectTask} />}
+        <button
+          type="button"
+          className="icon-button"
+          aria-label={tr("Follow the agent")}
+          data-tip={tr("Follow the agent")}
+          aria-pressed={followingAgent}
+          onClick={() => onFollow(!followingAgent)}
+        >
+          <ScanEye size={15} />
+        </button>
         <span className="spacer" />
         {/* The context the conversation fills, where the agent says how much its model holds; a bare count would read as
             the project's tokens beside it. Compress follows it, for an agent that compacts on request. */}
@@ -1947,6 +1975,19 @@ export function Assistant({
                 <Markdown source={item.text} />
               </div>
             );
+          if (item.kind === 'workspace-request') {
+            const { request } = item;
+            return (
+              <div key={i} className="approval-card">
+                {request.participation && <div className="approval-head"><Translated text="Your input is needed" /></div>}
+                {request.message && <p className="approval-reason">{request.message}</p>}
+                <button type="button" className="button" onClick={() => onWorkspaceRequest(request, true)}>
+                  {tr("Open {0}", { 0: workspaceLabels[request.workspace] })}
+                  <ChevronRight size={14} />
+                </button>
+              </div>
+            );
+          }
           if (item.kind === 'approval')
             return (
               <ApprovalCard

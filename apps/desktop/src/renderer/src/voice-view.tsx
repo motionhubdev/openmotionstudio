@@ -243,6 +243,7 @@ export function scriptOf(film: FilmInfo) {
 }
 
 export function VoiceView({
+  focusTarget,
   film,
   t,
   playing,
@@ -255,6 +256,7 @@ export function VoiceView({
   onReference,
   onClose,
 }: {
+  focusTarget?: { id: string };
   film: FilmInfo;
   /** Where the film is, and whether it plays, to light the line being said. */
   t: number;
@@ -386,6 +388,24 @@ export function VoiceView({
   const shown = (line: { id: string; text: string }) =>
     !recording || filter === 'all' || (filter === 'todo' ? toDo(stateOf(line)) : anIssue(stateOf(line)));
   shownIds.current = lines.filter(shown).map((line) => line.id);
+  // A request during a take waits for the script to return, without interrupting the prompter.
+  const [pendingFocus, setPendingFocus] = useState(focusTarget);
+  useEffect(() => setPendingFocus(focusTarget), [focusTarget]);
+  useEffect(() => {
+    if (!pendingFocus || prompting) return;
+    const { id } = pendingFocus;
+    const line = lines.find((entry) => entry.id === id);
+    if (!line) {
+      setNotice(tr("Voice line not found: {0}", { 0: id }));
+    } else if (!shown(line)) {
+      setFilter('all');
+      return;
+    } else {
+      setFocused(id);
+      document.getElementById(`voice-line-${id}`)?.scrollIntoView({ block: 'center' });
+    }
+    setPendingFocus(undefined);
+  }, [pendingFocus, prompting, filter]);
   const toRecord = lines.filter((line) => toDo(stateOf(line)));
   const filledCount = lines.filter((line) => stateOf(line) === 'filled').length;
   // A line with no usable take may be filled by a clone of the person's voice: one alone, or all at once.
@@ -543,7 +563,7 @@ export function VoiceView({
     />
   );
   return (
-    <div className="centre-view centre-wide voice-view">
+    <div className="centre-view centre-wide voice-view" data-recording={!!take.take || !!prompting || undefined}>
       <div className="library-head">
         <button type="button" className="button quiet" onClick={onClose} data-tip={tr("Back to the picture")} data-key="Esc">
           <ArrowLeft size={14} />

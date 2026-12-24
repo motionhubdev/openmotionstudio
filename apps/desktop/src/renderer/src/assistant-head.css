@@ -1,0 +1,16 @@
+.assistant > .head {
+  container: assistant-head / inline-size;
+}
+
+/* Keep the controls accessible even when both usage counts are present. */
+.assistant > .head .usage-total {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@container assistant-head (max-width: 340px) {
+  .context-meter .meter {
+    display: none;
+  }
+}

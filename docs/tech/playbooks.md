@@ -1,6 +1,6 @@
 # Playbooks: the technical plan
 
-> **Status:** Plan · **Updated:** 2026-12-22
+> **Status:** Plan · **Updated:** 2026-12-23
 
 How the [playbooks plan](../prd/playbooks.md) is built on today's playbook files ([playbook files](playbook-files.md), slice 1's rename of templates): what changes on
 disk, in the main process, for the agent, in the windows, in `oms` and on openmotion.studio, in what order, and what
@@ -22,7 +22,7 @@ and slice 3 removes what is left of carrying back. Everything else is an extensi
 | `seriesSection` in `film/film.ts` | `playbookSection`: the playbook read from its folder when a session starts, and what changed since, each turn |
 | `update_template` (tool) | `add_rule`, `add_lesson`, `propose_change`, `read_playbook`, `start_from_film`, `draft_playbook`, `checklist` |
 | `template-page.tsx` | `playbook-page.tsx` |
-| the template chip in `project-view.tsx` | the chip and a Playbook tab (`playbook-tab.tsx`) |
+| the template chip in `project-view.tsx` | the Playbook workspace (`playbook-tab.tsx`) |
 
 No new package or dependency. The IPC surface is renamed (`templates:*` → `playbooks:*`) and gains the methods below;
 every one is validated in the main process, and the renderer names a playbook only by an id or a folder the main
@@ -219,9 +219,9 @@ part of the plan for the least: a chapter is edited by hand on the page, and a f
   name, the last film's `settled`, what `## Inputs` asks each film to settle (as sentences, not fields), and each
   missing need with its way to set it up. The person answers in their own words or drops files; the agent takes it
   from there.
-- **The chip** beside the project's name opens the Playbook tab; its dot says the playbook changed since the project
-  last read it (`version` or `updated` newer), checked when the window gains focus and after each turn.
-- **The Playbook tab** (`playbook-tab.tsx`) in the project tools: this film's `film.md` (read-only), House rules (those
+- **Tools → Playbook** opens the linked playbook beside the assistant. A change to `version` or `updated` since the
+  last visit is marked in Tools and on the open tab.
+- **The Playbook workspace** (`playbook-tab.tsx`): this film's `film.md` (read-only), House rules (those
   added since the film's start version lit; edit, remove, **Add a rule**, each through `changePlaybook`), needs and
   their state, earlier films by name and what they settled, lessons waiting. Opening a film from Home uses the
   project's own editor, not a second read-only view.
@@ -282,7 +282,7 @@ The plan's slices, in the order that keeps each one's code from being written tw
 | 2 | **The next film** (built) | `playbookSection` from the playbook's folder (a session's snapshot and each turn's changes), no project copy, the opening notice, `read_playbook`, `start_from_film`, needs met or missing | the loop's first half |
 | 3 | **Rules at the moment** (built) | `changePlaybook` with its lock, versions by day, `add_rule` and Undo, `propose_change`, `add_lesson`; carry-back removed | the loop's second half, and the first writers that run at once |
 | 4 | **A film becomes a playbook** (built; several films later) | `draftFor`, `inferNeeds`, `draft_playbook`, the draft panel, `savePlaybook`, several films, `takeForm`, the export offers | needs slice 3's writers |
-| 5 | **The editor and the page** (built) | the chip and tab, `checklist` at export, the example, versions on the page, sharing without lessons | needs slice 3's versions |
+| 5 | **The editor and the page** (built) | the Playbook workspace, `checklist` at export, the example, versions on the page, sharing without lessons | needs slice 3's versions |
 | 6 | **Another computer** (built) | the film file's two `.oms/` entries, install by id, attaching later | needs slice 1's id |
 
 Each is one branch and pull request, passes the gate on three platforms, and carries its CHANGELOG entry and its
