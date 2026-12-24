@@ -513,7 +513,7 @@ not agents or exports. Switching to another application leaves playback alone.
   or focus a row shows its actions as small icon buttons: Add to your message (@, a model or a clip), Open in your
   editor (a Blender script) and Show in folder (every file). The intermediates the Studio manages in `.oms/jobs/` are
   folded away; when there are some, a link under the note shows every file, with them, and folds them away again. A
-  person's file is never folded away by its name or extension, `previews/` included. The code is read-only, on the panels' paper rather than the stage's ink: its path and
+  person's file is never folded away by its name or extension, `previews/` included. The code is read-only, on the panels' paper rather than the stage's ink. The same header as Voice and Browser spans the tree and viewer for both code and models. For code it shows the path and
   line count, Add lines (the lines selected, as a reference `film.tsx:3-5` with their text),
   Copy, and Open in your editor; a line under the head says the assistant writes the code. Line numbers stay at the
   left; syntax is coloured by sugar-high in the Studio's own few colours (cobalt keywords, green strings, muted signs

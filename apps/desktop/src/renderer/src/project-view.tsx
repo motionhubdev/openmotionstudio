@@ -1314,7 +1314,6 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
             <Activity mode={spaces.active === 'code' ? 'visible' : 'hidden'}>
             <div className="centre-wide code-workspace">
               <aside className="sheet side"><div className="side-content">
-                <div className="code-title"><WorkspaceTitle id="code" /></div>
                 <CodeFiles
                   revision={build?.version ?? 0}
                   open={code.path}

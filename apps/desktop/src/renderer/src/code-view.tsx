@@ -4,9 +4,10 @@
 // the lines that write it into sight. A GLB opens in the Studio's model viewer instead, with whether the Blender scene
 // it was exported from changed since. What is shown is read again when the film is rebuilt or the window comes back.
 
+import { WorkspaceTitle } from './workspace-nav';
 import { SystemMessage, usePreferences } from './preferences';
 import { AtSign, Box, ChevronRight, Clapperboard, Copy, ExternalLink, File, FileCode, Folder, FolderOpen, MessageSquare, Quote, Shapes } from 'lucide-react';
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, memo, useEffect, useMemo, useRef, useState } from 'react';
 import { parse, type TokenType } from 'sugar-high/core';
 import { tokenize as css } from 'sugar-high/lang/css';
 import { tokenize as markdown } from 'sugar-high/lang/markdown';
@@ -22,6 +23,16 @@ export type CodeFocus = { target: { scene?: string; layer?: string; line?: strin
 
 /** The tokenizer for a file, by its extension: TypeScript (and JSX, and JSON) unless it is CSS or Markdown. */
 const tokenizerFor = (path: string) => (/\.css$/i.test(path) ? css : /\.md$/i.test(path) ? markdown : typescript);
+
+function CodeHeader({ path, children }: { path: string; children: ReactNode }) {
+  return (
+    <div className="library-head code-head">
+      <WorkspaceTitle id="code" />
+      <span className="mono code-path" data-tip={path}>{path}</span>
+      {children}
+    </div>
+  );
+}
 
 /** The lines picked, as a reference for the next message: where they are and what they say. */
 export function codeReference(path: string, text: string, from: number, to: number): Reference {
@@ -107,9 +118,8 @@ export const CodeView = memo(function CodeView({
   const gutter = `calc(${String(lines.length).length}ch + 28px)`;
   const range = picked && `${picked.from}${picked.to > picked.from ? `–${picked.to}` : ''}`;
   return (
-    <div className="stage code-view">
-      <div className="code-head">
-        <h2 className="mono">{path}</h2>
+    <>
+      <CodeHeader path={path}>
         {text !== null && <span className="note">{tr("{0} lines", {0: lines.length})}</span>}
         <span className="spacer" />
         <button
@@ -160,48 +170,50 @@ export const CodeView = memo(function CodeView({
         >
           <ExternalLink size={14} />
         </button>
+      </CodeHeader>
+      <div className="stage code-view">
+        <p className="code-note">{tr("Read only: the assistant writes the code. Select lines to point at them.")}</p>
+        {(error || problem) && (
+          <p className="callout" role="alert">
+            {error || <SystemMessage text={problem} error />}
+            {!error && unopened && <ShowInFolder path={unopened} onError={setProblem} />}
+          </p>
+        )}
+        {text !== null && (
+          <pre
+            ref={pre}
+            className="code-text"
+            tabIndex={0}
+            aria-label={tr("The code of {0}", {0: path})}
+            onMouseUp={() => setPicked(pickedLines(pre.current))}
+            onKeyUp={() => setPicked(pickedLines(pre.current))}
+          >
+            <code>
+              {lines.map((line) => {
+                const n = line.index + 1;
+                const on = lit && n >= lit.from && n <= lit.to;
+                return (
+                  <span key={line.index} data-line={n} className={`code-line${on ? ' lit' : ''}`}>
+                    <span className="code-number" aria-hidden="true" style={{ width: gutter }}>
+                      {n}
+                    </span>
+                    <span className="code-tokens">
+                      {line.tokens.length === 0 || line.value === ''
+                        ? ' '
+                        : line.tokens.map((token, i) => (
+                            <span key={i} className={`tok-${token.type as TokenType}`}>
+                              {token.value}
+                            </span>
+                          ))}
+                    </span>
+                  </span>
+                );
+              })}
+            </code>
+          </pre>
+        )}
       </div>
-      <p className="code-note">{tr("Read only: the assistant writes the code. Select lines to point at them.")}</p>
-      {(error || problem) && (
-        <p className="callout" role="alert">
-          {error || <SystemMessage text={problem} error />}
-          {!error && unopened && <ShowInFolder path={unopened} onError={setProblem} />}
-        </p>
-      )}
-      {text !== null && (
-        <pre
-          ref={pre}
-          className="code-text"
-          tabIndex={0}
-          aria-label={tr("The code of {0}", {0: path})}
-          onMouseUp={() => setPicked(pickedLines(pre.current))}
-          onKeyUp={() => setPicked(pickedLines(pre.current))}
-        >
-          <code>
-            {lines.map((line) => {
-              const n = line.index + 1;
-              const on = lit && n >= lit.from && n <= lit.to;
-              return (
-                <span key={line.index} data-line={n} className={`code-line${on ? ' lit' : ''}`}>
-                  <span className="code-number" aria-hidden="true" style={{ width: gutter }}>
-                    {n}
-                  </span>
-                  <span className="code-tokens">
-                    {line.tokens.length === 0 || line.value === ''
-                      ? ' '
-                      : line.tokens.map((token, i) => (
-                          <span key={i} className={`tok-${token.type as TokenType}`}>
-                            {token.value}
-                          </span>
-                        ))}
-                  </span>
-                </span>
-              );
-            })}
-          </code>
-        </pre>
-      )}
-    </div>
+    </>
   );
 });
 
@@ -303,9 +315,8 @@ export const ModelView = memo(function ModelView({
   const source = file?.model?.source ?? null;
   const size = model?.size.map((x) => (Math.round(x * 100) / 100).toString());
   return (
-    <div className="stage code-view model-view">
-      <div className="code-head">
-        <h2 className="mono">{path}</h2>
+    <>
+      <CodeHeader path={path}>
         {model && size && (
           <span className="note">
             {tr("{0} × {1} × {2} m", { 0: size[0]!, 1: size[1]!, 2: size[2]! })} ·{' '}
@@ -327,53 +338,55 @@ export const ModelView = memo(function ModelView({
         >
           <FolderOpen size={14} />
         </button>
-      </div>
-      <p className="code-note">
-        {stale ? (
-          <>
-            <strong className="model-outdated">{stale}</strong>
-            {blender && (
-              <>
-                {' '}
-                <button
-                  type="button"
-                  className="link"
-                  onClick={() =>
-                    onDraft(
-                      tr(
-                        "Export {0} again from {1}, which changed after the last export: export the scene bound to this project in Blender, through MCP for Blender, as GLB to {0}, then check that the film still loads it.",
-                        { 0: path, 1: source! },
-                      ),
-                    )
-                  }
-                >
-                  <MessageSquare size={11} /> {tr("Ask the assistant to export it again")}
-                </button>
-              </>
-            )}
-          </>
-        ) : source ? (
-          tr("Exported from {0}. Drag to turn it.", { 0: source })
-        ) : (
-          tr("Source unknown: no Blender scene of its name in blender/. Drag to turn it.")
-        )}
-      </p>
-      {(error || problem) && (
-        <p className="callout" role="alert">
-          {error || <SystemMessage text={problem} error />}
+      </CodeHeader>
+      <div className="stage code-view model-view">
+        <p className="code-note">
+          {stale ? (
+            <>
+              <strong className="model-outdated">{stale}</strong>
+              {blender && (
+                <>
+                  {' '}
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() =>
+                      onDraft(
+                        tr(
+                          "Export {0} again from {1}, which changed after the last export: export the scene bound to this project in Blender, through MCP for Blender, as GLB to {0}, then check that the film still loads it.",
+                          { 0: path, 1: source! },
+                        ),
+                      )
+                    }
+                  >
+                    <MessageSquare size={11} /> {tr("Ask the assistant to export it again")}
+                  </button>
+                </>
+              )}
+            </>
+          ) : source ? (
+            tr("Exported from {0}. Drag to turn it.", { 0: source })
+          ) : (
+            tr("Source unknown: no Blender scene of its name in blender/. Drag to turn it.")
+          )}
         </p>
-      )}
-      <div className="model-stage">
-        {loading && !error && <p className="note model-loading">{tr("Loading {0}…", { 0: path })}</p>}
-        <iframe
-          key={`${path}:${modified}`}
-          ref={frame}
-          title={tr("The model {0}", { 0: path })}
-          sandbox="allow-scripts"
-          src={`oms-preview://film/model?file=${encodeURIComponent(path)}&v=${modified}`}
-        />
+        {(error || problem) && (
+          <p className="callout" role="alert">
+            {error || <SystemMessage text={problem} error />}
+          </p>
+        )}
+        <div className="model-stage">
+          {loading && !error && <p className="note model-loading">{tr("Loading {0}…", { 0: path })}</p>}
+          <iframe
+            key={`${path}:${modified}`}
+            ref={frame}
+            title={tr("The model {0}", { 0: path })}
+            sandbox="allow-scripts"
+            src={`oms-preview://film/model?file=${encodeURIComponent(path)}&v=${modified}`}
+          />
+        </div>
       </div>
-    </div>
+    </>
   );
 });
 
