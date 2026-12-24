@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-23 — Switch workspace modes with a sliding highlight
+
+- **What:** Open workspaces share a segmented control. The highlight moves with the selected mode. Hover or focus a mode to close it; Tools stays separate.
+- **Why:** The active workspace stands out without a row of permanent close buttons.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** [Workspace design](docs/design.md#the-workspace)
+
 ## 2026-12-23 — See the agent’s work without leaving the video
 
 - **What:** Open workspaces from Tools, expand Assets to search the library, or keep Outline, Assets, Versions and Checks beside the picture. Tabs show the agent browsing, recording, finding motions or generating narration. Open a result from the conversation or turn on Follow the agent to switch views automatically.

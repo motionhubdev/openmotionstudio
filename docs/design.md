@@ -1,6 +1,6 @@
 # Design
 
-> **Status:** Current · **Updated:** 2026-12-21
+> **Status:** Current · **Updated:** 2026-12-23
 
 The Studio's visual system: its identity, colour, type, shape, icons, the workspace's layout, and the rules components follow.
 
@@ -121,7 +121,9 @@ A top bar over a grid of panels (`project-view.tsx`):
   sound says its loudness in one folded line ("Sound loudness: As mixed") that opens onto the app's select. The bar has no Settings button: OpenMotionStudio's settings are the app's, not the film's, and open in Home
   from Ctrl/⌘ , or from their row in the shortcuts dialog. The assistant's model menu and Voice can take the person
   directly to the relevant setup page.
-- **Workspace tabs** sit between the project and export controls. Video editor stays open and reports preview updates
+- **Workspace tabs** form a segmented mode switch between the project and export controls. A single highlight
+  slides to the active mode (instantly with reduced motion). Close appears on hover or keyboard focus, and stays
+  visible without a hover device. Tools sits outside the switch. Video editor stays open and reports preview updates
   and failures. **Tools** opens Asset library, Motions, Voice (for a film with lines or a voice), Browser, Code and
   Playbook (for a linked film). Each replaces the area beside the assistant. When space runs out, Tools lists overflow
   tabs first; the current workspace and Video editor keep their places.

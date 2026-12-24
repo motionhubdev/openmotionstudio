@@ -4,7 +4,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 8px;
   container-type: inline-size;
   font-size: 13px;
   white-space: nowrap;
@@ -25,7 +25,30 @@
   background: transparent;
 }
 
+.wn-track {
+  display: flex;
+  align-items: center;
+  flex: none;
+  position: relative;
+  isolation: isolate;
+  padding: 3px;
+  gap: 2px;
+  background: var(--s2);
+  border-radius: 11px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 5%, transparent);
+}
+
+.wn-slider {
+  position: absolute;
+  inset: 3px auto 3px 0;
+  border-radius: var(--r-button);
+  background: var(--sheet);
+  box-shadow: var(--lift);
+  pointer-events: none;
+}
+
 .wn-tab {
+  position: relative;
   flex: none;
   width: max-content;
 }
@@ -35,34 +58,38 @@
   visibility: hidden;
 }
 
-.wn-tab:hover, .wn-tools:hover, .wn-tools[aria-expanded=true], .wn-menu button:is(:hover, :focus) {
-  background: var(--s2);
+.workspace-nav .wn-open {
+  height: 30px;
+  padding-inline: 13px;
+  font-weight: 500;
 }
-
-.wn-tab:has([aria-current]) {
-  background: var(--sheet);
-  box-shadow: inset 0 0 0 1px var(--line), var(--lift);
-}
-
-.wn-open[aria-current] {
-  color: var(--text);
-  font-weight: 600;
-}
-
-.wn-open[aria-current] svg { color: var(--cobalt); }
-.wn-tab:not([data-workspace=edit]) .wn-open { padding-right: 3px; }
+.wn-open:not([aria-current]):hover { background: color-mix(in srgb, var(--sheet) 48%, transparent); }
+.wn-open:not([aria-current]) svg { color: var(--muted); }
+.workspace-nav .wn-open[aria-current] { color: var(--cobalt); font-weight: 600; }
+.wn-tools:hover, .wn-tools[aria-expanded=true], .wn-menu button:is(:hover, :focus) { background: var(--s2); }
 
 .workspace-nav .wn-close {
+  position: absolute;
+  top: -6px;
+  right: -5px;
+  z-index: 1;
+  width: 18px;
+  height: 18px;
   padding: 0;
-  width: 22px;
-  height: 22px;
-  margin-right: 4px;
   justify-content: center;
-  border-radius: var(--r-control);
-  color: var(--muted);
+  border-radius: 50%;
+  background: var(--sheet);
+  color: var(--text2);
+  box-shadow: 0 0 0 1px var(--line), var(--lift);
 }
-
-.wn-close:hover { background: var(--line); color: var(--text); }
+@media (hover: hover) {
+  .wn-tab:not(:hover, :has(:focus-visible)) .wn-close { opacity: 0; pointer-events: none; }
+}
+.workspace-nav .wn-close:hover { background: var(--text); color: var(--sheet); }
+@media (prefers-reduced-motion: no-preference) {
+  .wn-slider { transition: transform 190ms cubic-bezier(.2,.75,.2,1), width 190ms cubic-bezier(.2,.75,.2,1); }
+  .wn-open, .wn-close { transition: color 120ms, background-color 120ms, opacity 120ms; }
+}
 .wn-anchor { position: relative; }
 
 .wn-menu {
@@ -113,6 +140,7 @@
 @keyframes wn-pulse { to { opacity: .4; } }
 
 @container (max-width: 480px) {
+  .workspace-nav .wn-open { padding-inline: 9px; }
   .wn-tools span, .wn-open small { display: none; }
   .wn-tab[data-workspace=edit]:not(:has([aria-current])) span { display: none; }
 }

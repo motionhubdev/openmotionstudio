@@ -278,16 +278,21 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   const visible = selector => js(editor,'!!document.querySelector('+JSON.stringify(selector)+')?.checkVisibility()');
   async function workspace(id) {
     await until(()=>has(editor,'[data-workspace="'+id+'"] .wn-open[aria-current=page]'),'active workspace: '+id);
+    await until(()=>js(editor,'('+(()=>{
+      const marker = document.querySelector('.wn-slider').getBoundingClientRect();
+      const active = document.querySelector('.wn-open[aria-current]').getBoundingClientRect();
+      return Math.abs(marker.left-active.left)<1 && Math.abs(marker.right-active.right)<1;
+    }).toString()+')()'),'mode indicator aligned with '+id);
     const blocked = await js(editor,'('+(()=> [...document.querySelectorAll('.wn-open[aria-current], [data-workspace=edit] .wn-open, .wn-tools, .export > button')].filter(el=>{
       const r = el.getBoundingClientRect();
       return !r.width || r.left<0 || r.right>innerWidth || !el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
     }).map(el=>el.outerHTML.slice(0,120))).toString()+')()');
     assert.deepEqual(blocked, [], 'workspace controls must be visible and clickable: '+blocked);
   }
-  await workspace('edit');
   assert.equal(await js(editor,'document.documentElement.dataset.theme'),'light');
   await until(()=>has(editor,'.play:enabled'),'playable video');
   await shot(editor,'editor-light');
+  await workspace('edit');
   if (await has(editor,'.rail-side')) await click(editor,'.rail-side');
   await click(editor,'.side-tabs nav button:last-child');
   await button(editor,'素材库','.side-tabs ');
@@ -306,6 +311,13 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   await shot(editor,'code-light');
   await click(editor,'[data-workspace=edit] .wn-open');
   await workspace('edit');
+  await click(editor,'.wn-tools');
+  await button(editor,'制作手册','.wn-menu ');
+  await workspace('playbook');
+  await click(editor,'[data-workspace=edit] .wn-open');
+  await workspace('edit');
+  await shot(editor,'workspace-modes');
+  await click(editor,'[data-workspace=playbook] .wn-close');
   pass('workspace navigation, expanded assets, restored side panel and code tree');
   await button(editor,'首页');
   await until(()=>win.isFocused(),'Home button focuses Home');

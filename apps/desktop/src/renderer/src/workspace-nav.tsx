@@ -31,6 +31,7 @@ export function WorkspaceNav({ active, tabs, available, activity, recording, fai
   const { t } = usePreferences();
   const labels = useWorkspaceLabels();
   const root = useRef<HTMLElement>(null);
+  const slider = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [overflow, setOverflow] = useState<Workspace[]>([]);
@@ -45,21 +46,30 @@ export function WorkspaceNav({ active, tabs, available, activity, recording, fai
     const tools = trigger.current!;
     const elements = Array.from(nav.querySelectorAll<HTMLElement>('[data-workspace]'));
     const measure = () => {
-      let remaining = nav.clientWidth - tools.offsetWidth;
+      // Reserve the track inset and the space before Tools, including at compact sizes.
+      const track = slider.current!.parentElement!;
+      const inset = parseFloat(getComputedStyle(track).paddingLeft);
+      const gap = parseFloat(getComputedStyle(track).columnGap);
+      let remaining = nav.clientWidth - tools.offsetWidth - parseFloat(getComputedStyle(nav).columnGap) - 2 * inset + gap;
       const hidden: Workspace[] = [];
       for (const id of order.split(' ') as Workspace[]) {
         const tab = elements.find((el) => el.dataset.workspace === id)!;
-        const width = tab.offsetWidth + 4;
+        const width = tab.getBoundingClientRect().width + gap;
         if (id !== active && id !== 'edit' && remaining < width) hidden.push(id);
         else remaining -= width;
       }
+      const selected = elements.find(el => el.dataset.workspace === active)!;
+      const bounds = selected.getBoundingClientRect();
+      const marker = slider.current!;
+      marker.style.transform = `translateX(${bounds.left - track.getBoundingClientRect().left}px)`;
+      marker.style.width = `${bounds.width}px`;
       setOverflow((prev) => prev.join() === hidden.join() ? prev : hidden);
     };
     const observer = new ResizeObserver(measure);
     for (const el of [nav, tools, ...elements]) observer.observe(el);
     measure();
     return () => observer.disconnect();
-  }, [keys, order, active]);
+  }, [keys, order, active, overflow]);
 
   useEffect(() => {
     if (!open) return;
@@ -111,36 +121,39 @@ export function WorkspaceNav({ active, tabs, available, activity, recording, fai
   function show(id: Workspace) {
     setOpen(false);
     onOpen(id);
-    if (open) trigger.current?.focus();
+    if (open) root.current?.querySelector<HTMLButtonElement>(`[data-workspace="${id}"] .wn-open`)?.focus();
   }
   const choices = [...new Set([...overflow, ...available.filter((id) => id !== 'edit')])];
   const alert = choices.find(id => (!tabs.includes(id) || overflow.includes(id)) && state(id));
   return (
     <nav ref={root} className="workspace-nav" aria-label={t('Workspace')} onKeyDown={keyboard}
       onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
-      {tabs.map((id) => {
-        const Icon = icons[id];
-        const message = status(id);
-        return (
-          <div key={id} className="wn-tab" data-workspace={id} data-state={state(id)} aria-hidden={overflow.includes(id) || undefined}>
-            <button type="button" className="wn-open" aria-current={active === id ? 'page' : undefined}
-              aria-label={labels[id]} aria-description={message}
-              data-tip={message ? `${labels[id]} · ${message}` : labels[id]} onClick={() => show(id)}>
-              <Icon size={15} />{state(id) && <i />}
-              <span>{labels[id]}</span>
-              {message && <small>{message}</small>}
-            </button>
-            {id !== 'edit' && (
-              <button type="button" className="wn-close" aria-label={t('Close {0}', { 0: labels[id] })}
-                onClick={() => {
-                  setOpen(false);
-                  root.current?.querySelector<HTMLButtonElement>(`[data-workspace="${id === active ? 'edit' : active}"] .wn-open`)?.focus();
-                  onClose(id);
-                }}><X size={13} /></button>
-            )}
-          </div>
-        );
-      })}
+      <div className="wn-track">
+        <div className="wn-slider" ref={slider} aria-hidden="true" />
+        {tabs.map((id) => {
+          const Icon = icons[id];
+          const message = status(id);
+          return (
+            <div key={id} className="wn-tab" data-workspace={id} data-state={state(id)} aria-hidden={id !== active && overflow.includes(id) || undefined}>
+              <button type="button" className="wn-open" aria-current={active === id ? 'page' : undefined}
+                aria-label={labels[id]} aria-description={message}
+                data-tip={message ? `${labels[id]} · ${message}` : labels[id]} onClick={() => show(id)}>
+                <Icon size={15} />{state(id) && <i />}
+                <span>{labels[id]}</span>
+                {message && <small>{message}</small>}
+              </button>
+              {id !== 'edit' && (
+                <button type="button" className="wn-close" data-tip={t('Close {0}', { 0: labels[id] })} aria-label={t('Close {0}', { 0: labels[id] })}
+                  onClick={() => {
+                    setOpen(false);
+                    root.current?.querySelector<HTMLButtonElement>(`[data-workspace="${id === active ? 'edit' : active}"] .wn-open`)?.focus();
+                    onClose(id);
+                  }}><X size={13} /></button>
+              )}
+            </div>
+          );
+        })}
+      </div>
       <div className="wn-anchor">
         <button ref={trigger} type="button" className="wn-tools" aria-haspopup="menu" aria-expanded={open}
           aria-label={t('Tools')} data-tip={alert ? `${labels[alert]} · ${status(alert) ?? ''}` : undefined}
