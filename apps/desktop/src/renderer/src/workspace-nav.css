@@ -68,27 +68,9 @@
 .workspace-nav .wn-open[aria-current] { color: var(--cobalt); font-weight: 600; }
 .wn-tools:hover, .wn-tools[aria-expanded=true], .wn-menu button:is(:hover, :focus) { background: var(--s2); }
 
-.workspace-nav .wn-close {
-  position: absolute;
-  top: -6px;
-  right: -5px;
-  z-index: 1;
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  justify-content: center;
-  border-radius: 50%;
-  background: var(--sheet);
-  color: var(--text2);
-  box-shadow: 0 0 0 1px var(--line), var(--lift);
-}
-@media (hover: hover) {
-  .wn-tab:not(:hover, :has(:focus-visible)) .wn-close { opacity: 0; pointer-events: none; }
-}
-.workspace-nav .wn-close:hover { background: var(--text); color: var(--sheet); }
 @media (prefers-reduced-motion: no-preference) {
   .wn-slider { transition: transform 190ms cubic-bezier(.2,.75,.2,1), width 190ms cubic-bezier(.2,.75,.2,1); }
-  .wn-open, .wn-close { transition: color 120ms, background-color 120ms, opacity 120ms; }
+  .wn-open { transition: color 120ms, background-color 120ms, opacity 120ms; }
 }
 .wn-anchor { position: relative; }
 
@@ -109,6 +91,12 @@
 }
 
 .wn-menu button { width: 100%; gap: 9px; }
+.wn-context { position: fixed; right: auto; }
+.wn-row { display: flex; gap: 8px; align-items: center; }
+.wn-menu .wn-close { width: 28px; height: 28px; flex: none; justify-content: center; color: var(--muted); }
+.wn-menu .wn-close:is(:hover, :focus) { color: var(--bad); }
+.wn-menu .wn-all { margin-top: 5px; border-top: 1px solid var(--line); border-radius: 0; }
+.wn-menu button:disabled { opacity: .5; cursor: default; }
 .wn-menu small { margin-left: auto; }
 .wn-menu button:focus-visible { outline-offset: -2px; }
 

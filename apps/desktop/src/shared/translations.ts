@@ -1,5 +1,8 @@
 // Interface messages only; never translate project content or model identifiers.
 export const zh: Record<string, string> = {
+  "Close workspace": "关闭工作区",
+  "Close other workspaces": "关闭其他工作区",
+  "Close all workspaces": "关闭全部工作区",
   "Asset not found: {0}": "未找到素材：{0}",
   "Your input is needed": "需要你参与",
   "Waiting for you": "待操作",

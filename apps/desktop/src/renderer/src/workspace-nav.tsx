@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { BookOpen, Check, Code2, Film, Globe, Images, LayoutGrid, Mic, Sparkles, X } from 'lucide-react';
+import { BookOpen, Code2, Film, Globe, Images, LayoutGrid, Mic, Sparkles, X } from 'lucide-react';
 import { usePreferences } from './preferences';
 import './workspace-nav.css';
 
@@ -33,7 +33,12 @@ export function WorkspaceNav({ active, tabs, available, activity, recording, fai
   const root = useRef<HTMLElement>(null);
   const slider = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
+  const [menu, setMenu] = useState<'tools' | Workspace | null>(null);
+  const open = menu !== null;
+  const closable = tabs.filter(id => id !== 'edit');
+  const context = menu && menu !== 'tools' ? menu : null;
+  const others = closable.filter(id => id !== context);
+  const modeButton = (id: Workspace) => root.current?.querySelector<HTMLButtonElement>(`[data-workspace="${id}"] .wn-open`);
   const [overflow, setOverflow] = useState<Workspace[]>([]);
   const priority = (id: Workspace) => id === active ? 0 : id === 'edit' ? 1 : id === pending ? 2
     : recording && id === 'browser' ? 3 : activity[id] ? 4 : 5;
@@ -74,28 +79,37 @@ export function WorkspaceNav({ active, tabs, available, activity, recording, fai
   useEffect(() => {
     if (!open) return;
     const dismiss = (event: PointerEvent) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(false);
+      if (!root.current?.contains(event.target as Node)) setMenu(null);
     };
     window.addEventListener('pointerdown', dismiss);
     return () => window.removeEventListener('pointerdown', dismiss);
   }, [open]);
 
   useLayoutEffect(() => {
-    if (open) root.current?.querySelector<HTMLButtonElement>('[role=menuitem]')?.focus();
-  }, [open]);
+    if (!menu) return;
+    const popup = root.current!.querySelector<HTMLElement>('[role=menu]')!;
+    if (context) {
+      const target = modeButton(context);
+      if (!target || overflow.includes(context) || !closable.length) return setMenu(null);
+      const rect = target.getBoundingClientRect();
+      popup.style.left = `${Math.max(8, Math.min(rect.left, innerWidth - popup.offsetWidth - 8))}px`;
+      popup.style.top = `${rect.bottom + 7}px`;
+    }
+    popup.querySelector<HTMLButtonElement>('[role=menuitem]:not(:disabled)')?.focus();
+  }, [menu, keys, overflow]);
 
   function keyboard(event: KeyboardEvent<HTMLElement>) {
     const { key } = event;
     if (key === ' ' || open) event.stopPropagation();
     if (open && key === 'Escape') {
-      setOpen(false);
-      trigger.current?.focus();
+      setMenu(null);
+      (context ? modeButton(context) : trigger.current)?.focus();
       return;
     }
     if (!open && event.target === trigger.current && key === 'ArrowDown') {
       event.preventDefault();
       event.stopPropagation();
-      setOpen(true);
+      setMenu('tools');
       return;
     }
     const next = open ? 'ArrowDown' : 'ArrowRight';
@@ -104,7 +118,7 @@ export function WorkspaceNav({ active, tabs, available, activity, recording, fai
     event.preventDefault();
     event.stopPropagation();
     const targets = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>(open
-      ? '[role=menuitem]' : '[data-workspace]:not([aria-hidden]) .wn-open, .wn-tools'));
+      ? '[role=menuitem]:not(:disabled)' : '[data-workspace]:not([aria-hidden]) .wn-open, .wn-tools'));
     const index = targets.indexOf(event.target as HTMLButtonElement);
     targets[key === 'Home' ? 0 : key === 'End' ? targets.length - 1
       : (index + (key === next ? 1 : -1) + targets.length) % targets.length]?.focus();
@@ -119,15 +133,22 @@ export function WorkspaceNav({ active, tabs, available, activity, recording, fai
     return pending === id ? t('Waiting for you') : activity[id];
   }
   function show(id: Workspace) {
-    setOpen(false);
+    setMenu(null);
     onOpen(id);
-    if (open) root.current?.querySelector<HTMLButtonElement>(`[data-workspace="${id}"] .wn-open`)?.focus();
+    if (open) requestAnimationFrame(() => modeButton(id)?.focus());
+  }
+  function close(ids: Workspace[], keep?: Workspace) {
+    setMenu(null);
+    const next = ids.includes(active) ? keep ?? 'edit' : active;
+    for (const id of ids) if (id !== 'edit') onClose(id);
+    if (next !== active && next !== 'edit') onOpen(next);
+    requestAnimationFrame(() => modeButton(next)?.focus());
   }
   const choices = [...new Set([...overflow, ...available.filter((id) => id !== 'edit')])];
   const alert = choices.find(id => (!tabs.includes(id) || overflow.includes(id)) && state(id));
   return (
     <nav ref={root} className="workspace-nav" aria-label={t('Workspace')} onKeyDown={keyboard}
-      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
+      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setMenu(null); }}>
       <div className="wn-track">
         <div className="wn-slider" ref={slider} aria-hidden="true" />
         {tabs.map((id) => {
@@ -137,44 +158,64 @@ export function WorkspaceNav({ active, tabs, available, activity, recording, fai
             <div key={id} className="wn-tab" data-workspace={id} data-state={state(id)} aria-hidden={id !== active && overflow.includes(id) || undefined}>
               <button type="button" className="wn-open" aria-current={active === id ? 'page' : undefined}
                 aria-label={labels[id]} aria-description={message}
-                data-tip={message ? `${labels[id]} · ${message}` : labels[id]} onClick={() => show(id)}>
+                data-tip={message ? `${labels[id]} · ${message}` : labels[id]} onClick={() => show(id)}
+                onMouseDown={event => { if (event.button === 1) event.preventDefault(); }}
+                onAuxClick={event => {
+                  if (event.button !== 1 || id === 'edit') return;
+                  event.preventDefault();
+                  close([id]);
+                }}
+                onContextMenu={event => {
+                  event.preventDefault();
+                  if (closable.length) setMenu(id);
+                }}>
                 <Icon size={15} />{state(id) && <i />}
                 <span>{labels[id]}</span>
                 {message && <small>{message}</small>}
               </button>
-              {id !== 'edit' && (
-                <button type="button" className="wn-close" data-tip={t('Close {0}', { 0: labels[id] })} aria-label={t('Close {0}', { 0: labels[id] })}
-                  onClick={() => {
-                    setOpen(false);
-                    root.current?.querySelector<HTMLButtonElement>(`[data-workspace="${id === active ? 'edit' : active}"] .wn-open`)?.focus();
-                    onClose(id);
-                  }}><X size={13} /></button>
-              )}
             </div>
           );
         })}
       </div>
       <div className="wn-anchor">
-        <button ref={trigger} type="button" className="wn-tools" aria-haspopup="menu" aria-expanded={open}
+        <button ref={trigger} type="button" className="wn-tools" aria-haspopup="menu" aria-expanded={menu === 'tools'}
           aria-label={t('Tools')} data-tip={alert ? `${labels[alert]} · ${status(alert) ?? ''}` : undefined}
-          data-state={alert && state(alert)} onClick={() => setOpen(!open)}>
+          data-state={alert && state(alert)} onClick={() => setMenu(menu === 'tools' ? null : 'tools')}>
           <LayoutGrid size={15} /><span>{t('Tools')}</span>{alert && <i />}
         </button>
-        {open && (
+        {menu === 'tools' && (
           <div className="wn-menu" role="menu" aria-label={t('Tools')}>
             {choices.map((id) => {
               const Icon = icons[id];
               return (
-                <button type="button" key={id} role="menuitem" tabIndex={-1} data-state={state(id)} onClick={() => show(id)}>
-                  <Icon size={15} />{labels[id]}
-                  {state(id) && <i />}<small>{status(id)}</small>
-                  {tabs.includes(id) && <Check size={14} />}
-                </button>
+                <div className="wn-row" role="none" key={id}>
+                  <button type="button" role="menuitem" tabIndex={-1} data-state={state(id)} onClick={() => show(id)}>
+                    <Icon size={15} />{labels[id]}
+                    {state(id) && <i />}<small>{status(id)}</small>
+                  </button>
+                  {tabs.includes(id) && (
+                    <button type="button" role="menuitem" tabIndex={-1} className="wn-close"
+                      aria-label={t('Close {0}', { 0: labels[id] })} data-tip={t('Close {0}', { 0: labels[id] })}
+                      onClick={() => close([id])}><X size={14} /></button>
+                  )}
+                </div>
               );
             })}
+            {closable.length > 0 && <button type="button" className="wn-all" role="menuitem" tabIndex={-1}
+              onClick={() => close(closable)}>{t('Close all workspaces')}</button>}
           </div>
         )}
       </div>
+      {context && (
+        <div className="wn-menu wn-context" role="menu" aria-label={labels[context]}>
+          {context !== 'edit' && <>
+            <button type="button" role="menuitem" tabIndex={-1} onClick={() => close([context])}>{t('Close workspace')}</button>
+            <button type="button" role="menuitem" tabIndex={-1} disabled={!others.length}
+              onClick={() => close(others, context)}>{t('Close other workspaces')}</button>
+          </>}
+          <button type="button" role="menuitem" tabIndex={-1} onClick={() => close(closable)}>{t('Close all workspaces')}</button>
+        </div>
+      )}
     </nav>
   );
 }

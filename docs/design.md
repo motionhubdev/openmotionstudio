@@ -122,8 +122,9 @@ A top bar over a grid of panels (`project-view.tsx`):
   from Ctrl/⌘ , or from their row in the shortcuts dialog. The assistant's model menu and Voice can take the person
   directly to the relevant setup page.
 - **Workspace tabs** form a segmented mode switch between the project and export controls. A single highlight
-  slides to the active mode (instantly with reduced motion). Close appears on hover or keyboard focus, and stays
-  visible without a hover device. Tools sits outside the switch. Video editor stays open and reports preview updates
+  slides to the active mode (instantly with reduced motion). A primary click only switches. Middle-click closes a mode;
+  right-click offers Close, Close others and Close all. Tools sits outside the switch with separate close buttons for
+  open modes and a Close all action. Video editor always stays open and reports preview updates
   and failures. **Tools** opens Asset library, Motions, Voice (for a film with lines or a voice), Browser, Code and
   Playbook (for a linked film). Each replaces the area beside the assistant. When space runs out, Tools lists overflow
   tabs first; the current workspace and Video editor keep their places.
