@@ -96,11 +96,11 @@ export function referenceLane(ref: TimelineReference, filmSeconds: number, point
   return { from, to, cuts, shape };
 }
 
-/** The sounds laid on rows: each on the first row where it overlaps no other, so a hit never covers the bed under it. */
-export function soundRows<T extends { start: number; end: number }>(spans: T[]): T[][] {
+/** In start order only the last span on a lane can prevent reuse. */
+export function packRows<T extends { start: number; end: number }>(spans: T[]): T[][] {
   const rows: T[][] = [];
   for (const span of [...spans].sort((a, b) => a.start - b.start)) {
-    const row = rows.find((sounds) => sounds.every((other) => other.end <= span.start || other.start >= span.end));
+    const row = rows.find((lane) => lane[lane.length - 1]!.end <= span.start);
     if (row) row.push(span);
     else rows.push([span]);
   }
@@ -224,7 +224,7 @@ export function Timeline({
   /** Every line, with its scene, when it is said. */
   const lines = film.scenes.flatMap((scene) => scene.lines.filter((line) => line.end > line.start).map((line) => ({ line, scene: scene.id })));
   // Each sound where it plays: as long as its file makes it once read, and until then as long as it may play.
-  const soundLanes = soundRows(
+  const soundLanes = packRows(
     film.sounds.flatMap((sound, index) => {
       const wave = waves.get(sound.src);
       const span = wave && typeof wave === 'object' ? soundSpan(sound, wave.seconds) : sound.until - sound.at;
@@ -234,14 +234,12 @@ export function Timeline({
   const at = (s: number) => `${Math.min(100, Math.max(0, (s / seconds) * 100))}%`;
   const step = stepFor(seconds / zoom);
   const ticks = Array.from({ length: Math.ceil(seconds / step) }, (_, i) => i * step);
-  const rows = new Map<string, { label: string; spans: { layer: LayerBox; start: number; duration: number; scene?: string }[] }>();
-  for (const layer of film.layers) rows.set(`global:${layer.id}`, { label: layer.id, spans: [{ layer, start: 0, duration: seconds }] });
-  for (const scene of film.scenes)
-    for (const layer of scene.layers) {
-      const key = `scene:${layer.id}`;
-      if (!rows.has(key)) rows.set(key, { label: layer.id, spans: [] });
-      rows.get(key)!.spans.push({ layer, start: scene.start, duration: scene.duration, scene: scene.id });
-    }
+  const layerLanes = packRows<{ layer: LayerBox; scene?: string; start: number; end: number }>([
+    ...film.layers.map((layer) => ({ layer, start: 0, end: seconds })),
+    ...film.scenes.flatMap((scene) =>
+      scene.layers.map((layer) => ({ layer, scene: scene.id, start: scene.start, end: scene.start + scene.duration })),
+    ),
+  ]);
   const seekAt = (event: MouseEvent<HTMLDivElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
     onSeek(Math.max(0, Math.min(seconds, ((event.clientX - rect.left) / rect.width) * seconds)));
@@ -392,11 +390,7 @@ export function Timeline({
                 {tr("Lines")}
               </span>
             )}
-            {[...rows].map(([id, row]) => (
-              <span key={id} title={row.label}>
-                {row.label}
-              </span>
-            ))}
+            {layerLanes.length > 0 && <span className="layers-name">{tr("Layers")}</span>}
           </div>
           <div
             className="tracks"
@@ -603,24 +597,24 @@ export function Timeline({
                   ))}
                 </div>
               )}
-              {[...rows].map(([id, row]) => (
-                <div key={id} className="lane layer-lane">
-                  {row.spans.map((span, i) => (
+              {layerLanes.map((lane, r) => (
+                <div key={r} className="lane layer-lane">
+                  {lane.map((span) => (
                     <button
-                      key={i}
+                      key={JSON.stringify([span.scene, span.layer.id])}
                       className={`layer-span${selected?.kind === 'layer' && selected.layer === span.layer.id && selected.scene === span.scene ? ' selected' : ''}${fresh.has(changeKey({ kind: 'layer', scene: span.scene, layer: span.layer.id })) ? ' fresh' : ''}${sameHovered(hovered, span.layer.id, span.scene) ? ' hovered' : ''}`}
                       onPointerEnter={() => onHover({ layer: span.layer.id, scene: span.scene })}
                       onPointerLeave={() => onHover(null)}
                       aria-label={`${span.layer.id}${span.scene ? tr(" in {0}", {0: span.scene}) : ', global layer'}`}
                       title={tr("Declared scene span; content may animate within it")}
-                      style={{ left: at(span.start), width: at(span.duration) }}
+                      style={{ left: at(span.start), width: `max(2px, ${at(span.end - span.start)} - 2px)` }}
                       onClick={() =>
                         onSelect({
                           kind: 'layer',
                           label: span.layer.id,
                           layer: span.layer.id,
                           scene: span.scene,
-                          time: span.start + Math.min(0.5, span.duration / 2),
+                          time: span.start + Math.min(0.5, (span.end - span.start) / 2),
                         })
                       }
                     >

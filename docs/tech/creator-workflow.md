@@ -19,7 +19,7 @@ in the tray or launch the Studio again. Quit stops background work; restarting d
 
 The outline marks the scene under the playhead and, while the film plays, keeps it in view unless the person moved
 the list in the last few seconds. A scene's layer can play alone over its scene, every other layer hidden, until the
-person plays, seeks or steps. The stage's guides show the action-safe (90%) and title-safe (80%) areas. The timeline
+person plays, seeks or steps. The timeline
 zooms about the pointer with Ctrl and the wheel, turns a page as the playhead nears its edge while the film plays (the
 person scrolling it takes it over), and shows the last check's issues on its ruler, each one click from the assistant.
 

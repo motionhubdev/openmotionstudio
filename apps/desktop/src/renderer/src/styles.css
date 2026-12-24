@@ -4659,17 +4659,23 @@ kbd {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.timeline .names .layers-name,
+.layer-lane {
+  height: 26px;
+  line-height: 26px;
+}
 .layer-span {
   position: absolute;
-  top: 6px;
-  height: 18px;
+  top: 3px;
+  height: 20px;
   border: 1px dashed var(--line);
   border-radius: 4px;
   background: var(--bg);
   color: var(--text2);
-  font: 10px var(--font-mono);
+  font: 11px var(--font-mono);
   text-align: left;
-  padding: 0 6px;
+  padding: 0;
+  text-indent: 5px;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -6383,19 +6389,6 @@ kbd {
 
 .playhead-chip.right {
   right: 8px;
-}
-
-/* The safe areas over the frame: action at 90%, titles at 80%. */
-.safe-guide {
-  position: absolute;
-  border: 1px dashed rgb(255 255 255 / 0.55);
-  outline: 1px dashed rgb(0 0 0 / 0.35);
-  outline-offset: 1px;
-  pointer-events: none;
-}
-
-.safe-guide.title {
-  border-style: dotted;
 }
 
 /* One layer drawn alone: said over the stage's top left, with a way back. */

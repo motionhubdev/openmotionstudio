@@ -10,7 +10,6 @@ import {
   ChevronsDown,
   ChevronsUp,
   Crosshair,
-  Frame,
   Loader,
   Maximize,
   Minimize,
@@ -467,8 +466,6 @@ export function Stage({
   hovered = null,
   working,
   onFix,
-  guides,
-  onGuides,
   reference = null,
   onReference,
   disabled = false,
@@ -497,9 +494,6 @@ export function Stage({
   working: boolean;
   /** Hands an error on the stage to the agent, as an issue for the next message. */
   onFix(label: string, detail: string): void;
-  /** Whether the action-safe (90%) and title-safe (80%) guides are drawn over the frame. */
-  guides: boolean;
-  onGuides(): void;
   /** The Reference view beside the picture, when it is on (reference-view.tsx). */
   reference?: ReactNode;
   /** Turns the Reference view on or off; absent while the project has no reference. */
@@ -811,12 +805,6 @@ export function Stage({
               <span>{hoveredLayer.id}</span>
             </div>
           )}
-          {guides && (
-              <>
-                <div className="safe-guide" style={place({ x: 0.05, y: 0.05, w: 0.9, h: 0.9 }) ?? undefined} />
-                <div className="safe-guide title" style={place({ x: 0.1, y: 0.1, w: 0.8, h: 0.8 }) ?? undefined} />
-              </>
-            )}
             {marks.map((mark, i) =>
               mark.end === undefined && Math.abs(mark.t - t) <= NEAR ? (
                 <div key={i} className={`mark${lit === i ? ' lit' : ''}`} style={place(mark.box) ?? undefined}>
@@ -1054,8 +1042,6 @@ export function Stage({
         tool={tool}
         full={full}
         disabled={disabled}
-        guides={guides}
-        onGuides={onGuides}
         referenceOn={reference !== null && reference !== undefined}
         onReference={onReference}
         canAsk={canApply}
@@ -1074,8 +1060,6 @@ function Controls({
   tool,
   full,
   disabled,
-  guides,
-  onGuides,
   referenceOn,
   onReference,
   canAsk,
@@ -1085,8 +1069,6 @@ function Controls({
   tool: Tool;
   full: boolean;
   disabled: boolean;
-  guides: boolean;
-  onGuides(): void;
   referenceOn: boolean;
   onReference?(): void;
   canAsk: boolean;
@@ -1182,18 +1164,6 @@ function Controls({
         >
           <SquareDashed size={14} />
           <span><Translated text="Region" /></span>
-        </button>
-        <button
-          type="button"
-          aria-pressed={guides}
-          aria-label={tr("Safe-area guides")}
-          data-tip={tr("Safe-area guides: action 90%, titles 80%")}
-          data-key="G"
-          disabled={!film}
-          onClick={onGuides}
-        >
-          <Frame size={14} />
-          <span>{tr("Guides")}</span>
         </button>
         {onReference && (
           <button

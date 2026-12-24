@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-24 — Remove safe-area guides from the preview
+
+- **What:** Removed the Guides button, both overlay frames and the G shortcut.
+- **Why:** Keep the playback controls simpler.
+- **Breaking:** G no longer toggles guides. Films and exports are unchanged.
+- **Upgrade:** Nothing.
+- **Refs:** [Stage controls](docs/design.md).
+
 ## 2026-12-24 — Name each tool at the top left
 
 - **What:** Workspace headers now start with the active tab’s name instead of a return button. Asset library and Code use the same full-width header as Voice and Browser, with the title on the left and actions on the right; Playbook keeps the linked name and version.
@@ -47,6 +55,14 @@ Every key change to OpenMotionStudio, newest first, by date. What counts as key 
 
 - **What:** Open workspaces from Tools, expand Assets to search the library, or keep Outline, Assets, Versions and Checks beside the picture. Tabs show the agent browsing, recording, finding motions or generating narration. Open a result from the conversation or turn on Follow the agent to switch views automatically.
 - **Why:** You can keep editing while the agent works, then inspect a result or step in when needed. Closing a workspace tab does not cancel the work.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** [Workspace design](docs/design.md#the-workspace)
+
+## 2026-12-23 — Compact timeline layers
+
+- **What:** Layers in different scenes share free rows, with names inside their blocks under one Layers label.
+- **Why:** Adding scenes no longer adds empty rows just because their layers have different names.
 - **Breaking:** None
 - **Upgrade:** Nothing
 - **Refs:** [Workspace design](docs/design.md#the-workspace)
