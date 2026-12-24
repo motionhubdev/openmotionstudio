@@ -10,6 +10,7 @@ import { translate } from '../../shared/i18n';
 import {
   Maximize2,
   FilePlus2,
+  Plus,
   CircleAlert,
   ChevronDown,
   Minimize2,
@@ -32,6 +33,7 @@ import {
 import { Activity, type DragEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
   type AgentKind,
+  type Asset,
   type VoiceKind,
   type AgentSettings,
   type Agents,
@@ -39,6 +41,7 @@ import {
   fileKind,
   BRIEF_FILES,
   MAX_MARKS,
+  MARK_NOTE,
   ofPicture,
   projectTitle,
   referenceVideo,
@@ -53,7 +56,7 @@ import {
   type SceneStills,
 } from '../../shared/api';
 import { Assistant, type AssistantHandle } from './assistant';
-import { AssetsPanel, assetReference } from './assets-panel';
+import { AssetsPanel, type AssetsPanelHandle, assetReference } from './assets-panel';
 import { CodeFiles, type CodeFocus, CodeView, ModelView } from './code-view';
 import { ReviewPanel } from './review-panel';
 import { ExportDialog, ExportProgressDialog } from './export-dialog';
@@ -382,7 +385,21 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
   const [code, setCode] = useState<{ path: string; focus: CodeFocus | null }>({ path: 'film.tsx', focus: null });
   const [motionTarget, setMotionTarget] = useState<{ id: string }>();
   const [voiceTarget, setVoiceTarget] = useState<{ id: string }>();
-  const [assetTarget, setAssetTarget] = useState<{ id: string }>();
+  const assetPanel = useRef<AssetsPanelHandle>(null);
+  const [assetTarget, setAssetTarget] = useState<{ id: string; preview?: boolean }>();
+  const [replacement, setReplacement] = useState<{ path: string; mark: Mark }>();
+  const [assetChanges, setAssetChanges] = useState(0);
+  const currentVersion = useRef(build?.version);
+  currentVersion.current = build?.version;
+  const usage = useMemo(() => {
+    const locations = new Map<string, typeof player.assetLocations>();
+    for (const item of player.assetLocations) {
+      const times = locations.get(item.path) ?? [];
+      if (times.at(-1)?.t !== item.t) times.push(item);
+      locations.set(item.path, times);
+    }
+    return locations;
+  }, [player.assetLocations]);
   const available: Workspace[] = ['edit', 'assets', 'motions'];
   if (player.film && (player.film.voice || player.film.scenes.some(scene => scene.lines.length))) available.push('voice');
   available.push('browser', 'code');
@@ -464,6 +481,7 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
   /** What was last selected in a panel, which goes with the next message unless it is put aside. */
   const [selection, setSelection] = useState<Reference | null>(null);
   const [refs, setRefs] = useState<Reference[]>([]);
+  const attached = useMemo(() => new Set(refs.flatMap(ref => ref.kind === 'asset' && ref.path ? [ref.path] : [])), [refs]);
   const [focusRequest, setFocusRequest] = useState(0);
   /** What the person asked for on Home when they created this project, until the assistant sends it. */
   const [brief, setBrief] = useState<string | null>(null);
@@ -560,16 +578,17 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
       window.removeEventListener('dragend', cancel);
     };
   }, [fileDrop]);
+  const assetDestination = (target: EventTarget) => target instanceof Element && !!target.closest('.assets-panel, .picture, .asset-import');
   function overFiles(event: DragEvent<HTMLElement>) {
     if (!project.film || !event.dataTransfer.types.includes('Files')) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = dropBlocked ? 'none' : 'copy';
-    setFileDrop(true);
+    setFileDrop(!assetDestination(event.target));
   }
   const [assetCount, setAssetCount] = useState(0);
 
   useEffect(() => {
-    if (importing) return;
+    if (importing || expanded || (showSide && !wide && side === 'assets')) return;
     let live = true;
     window.studio.projectAssets().then(
       assets => live && setAssetCount(assets.length),
@@ -579,7 +598,10 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
     return () => {
       live = false;
     };
-  }, [importing, build?.version]);
+  }, [importing, build?.version, expanded, showSide, wide, side]);
+  useEffect(() => {
+    if (wide || side !== 'assets' || !showSide) setReplacement(undefined);
+  }, [wide, side, showSide]);
   function openSide(panel: typeof side) {
     closeCentre();
     setSide(panel);
@@ -957,6 +979,7 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
     if (marks.length || refs.some(ofPicture))
       setToast({ text: "The preview changed. Select references again for this version.", error: false });
     setMarks([]);
+    setReplacement(undefined);
     // A file attached to a later message survives the current turn's rebuild.
     setRefs(current => current.filter(ref => !ofPicture(ref)));
     setSelected(null);
@@ -978,20 +1001,61 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
     if (next.end !== undefined) setNoteRequest((r) => ({ index: marks.length, n: r.n + 1 }));
   }
   function reference(ref: Reference) {
-    if (dropBlocked) return;
-    if (!build?.ok && ofPicture(ref)) {
+    attach([ref]);
+  }
+  function attach(items: Reference[], position?: Mark) {
+    if (dropBlocked || !items.length) return false;
+    if (!build?.ok && (position || items.some(ofPicture))) {
       setToast({ text: "Fix the current build before referencing the picture.", error: true });
-      return;
+      return false;
     }
-    if (refs.length >= BRIEF_FILES) {
+    const next = [...refs];
+    for (const item of items) {
+      if (!next.some(ref => item.kind === 'asset' ? ref.kind === 'asset' && item.path === ref.path : JSON.stringify(ref) === JSON.stringify(item))) next.push(item);
+    }
+    if (next.length > BRIEF_FILES) {
       setToast({ text: "A message carries up to eight references. Remove one to add another.", error: false });
-      return;
+      return false;
+    }
+    if (position) {
+      if (position.element?.assetPath && items[0]?.path) {
+        if (items[0].path === position.element.assetPath) {
+          setToast({ text: 'Choose a different asset to replace this one.', error: false });
+          return false;
+        }
+        position = { ...position, note: `${tr('New asset: {0}', { 0: items[0].path })}\n${position.note}`.slice(0, MARK_NOTE) };
+      }
+      if (marks.length >= MAX_MARKS) {
+        setToast({ text: tr('A message carries at most {0} marks', { 0: MAX_MARKS }), error: false });
+        return false;
+      } else mark(position);
     }
     setLayout({ assistant: true });
-    setRefs((current) => (current.some((r) => JSON.stringify(r) === JSON.stringify(ref)) ? current : [...current, ref]));
-    setFocusRequest((n) => n + 1);
+    setRefs(next);
+    setFocusRequest(n => n + 1);
+    return true;
   }
-  /** External files enter the project as references. Only the Assets panel imports directly into media/. */
+  async function dropOnPicture(input: Pick<Asset, 'path' | 'kind' | 'name'> | File[], position: Mark) {
+    if (!Array.isArray(input)) return attach([assetReference(input)], position);
+    if (dropBlocked || busy) return setToast({ text: 'Wait for the current task to finish', error: false });
+    if (input.length + refs.length > BRIEF_FILES) {
+      setToast({ text: 'A message carries up to eight references. Remove one to add another.', error: false });
+      return;
+    }
+    setImporting(true);
+    try {
+      const { assets, taken } = await window.studio.importAssets(input);
+      setAssetChanges(n => n + 1);
+      if (build?.version !== currentVersion.current) {
+        setToast({ text: 'The preview changed. Select references again for this version.', error: false });
+        return;
+      }
+      attach(assets.filter(a => taken.includes(a.path)).map(assetReference), position);
+    } catch (error) {
+      setToast({ text: reason(error), error: true });
+    } finally { setImporting(false); }
+  }
+  /** A file dropped outside the media targets stays a conversation reference. */
   async function addReferencesForMessage(take: () => ReturnType<typeof window.studio.addReferences>, files?: File[]) {
     if (dropBlocked) return;
     if (files) setLayout({ assistant: true });
@@ -1035,8 +1099,12 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
         setFileDrop(false);
         if (!project.film || !event.dataTransfer.files.length) return;
         event.preventDefault();
-        event.stopPropagation();
         const files = [...event.dataTransfer.files];
+        if (assetDestination(event.target)) {
+          if (event.target instanceof Element && event.target.closest('.asset-import')) assetPanel.current?.importFiles(files);
+          return;
+        }
+        event.stopPropagation();
         void addReferencesForMessage(() => window.studio.addDroppedReferences(files), files);
       }}>
       {fileDrop && <div className="project-drop" role="status" data-blocked={dropBlocked}>
@@ -1343,9 +1411,16 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
             disabled={dropBlocked || !build?.ok}
             canApply={canAsk}
             onAsk={ask}
-            onDropAsset={(asset, next) => {
-              mark(next);
-              reference(assetReference(asset));
+            onDropAsset={(asset, next) => void dropOnPicture(asset, next)}
+            onViewAsset={path => {
+              setReplacement(undefined);
+              openSide('assets');
+              setAssetTarget({ id: path, preview: true });
+            }}
+            onReplaceAsset={(path, mark) => {
+              setAssetTarget(undefined);
+              openSide('assets');
+              setReplacement({ path, mark });
             }}
             onMark={(next, apply) => {
               mark(next);
@@ -1380,7 +1455,11 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
               {!(inBook && series) && <div className="side-tabs">
                 {expanded || inBook ? <>
                   <h2>{expanded ? tr('Asset library') : tr('Playbook')}</h2>
+                  {expanded && <span className="asset-total">{assetCount}</span>}
                   <span className="spacer" />
+                  {expanded && <button type="button" className="button asset-import" disabled={busy || importing || checking || progress !== null} onClick={() => assetPanel.current?.importFiles()}>
+                    <Plus size={15} />{importing ? tr('Importing…') : tr('Import assets')}
+                  </button>}
                   <button type="button" className="icon-button" aria-label={tr('Back to the picture')} data-tip={tr('Back to the picture')} onClick={closeCentre}><Minimize2 size={15} /></button>
                 </> : <>
                   <nav aria-label={tr('Project tools')}>
@@ -1406,7 +1485,18 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
 
               {(expanded || side === 'assets' || spaces.pinned.includes('assets')) && (
                 <Activity mode={expanded || (!wide && showSide && side === 'assets') ? 'visible' : 'hidden'}>
-                  <AssetsPanel expanded={expanded} focusTarget={assetTarget} disabled={busy || checking || progress !== null} revision={build?.version ?? 0} onBusy={setImporting} onReference={reference} />
+                  <AssetsPanel ref={assetPanel} expanded={expanded} focusTarget={assetTarget} disabled={busy || importing || checking || progress !== null}
+                    revision={(build?.version ?? 0) + assetChanges} onBusy={setImporting} onAssets={assets => setAssetCount(assets.length)}
+                    attached={attached} usage={usage} onLocate={time => { closeCentre(); seek(time); if (compact) showTools(false); }}
+                    replaceKind={replacement && (fileKind(replacement.path) === 'clip' ? 'clip' : 'image')}
+                    onCancelReplace={() => setReplacement(undefined)}
+                    onReferences={items => attach(items)}
+                    onReference={ref => {
+                      if (attach([ref], replacement?.mark)) {
+                        setReplacement(undefined);
+                        if (!expanded && compact) showTools(false);
+                      }
+                    }} />
                 </Activity>
               )}
               {series && (inBook || spaces.pinned.includes('playbook')) && (

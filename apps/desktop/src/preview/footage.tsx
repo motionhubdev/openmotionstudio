@@ -381,7 +381,10 @@ function PlayingFootage({ src, t, props, playing, style }: { src: string; t: num
     const move = ++newest.current;
     const job = after(video, async () => {
       if (move !== newest.current) return;
-      await open(video, await playable(src));
+      const url = await playable(src);
+      if (move !== newest.current) return;
+      if (video.dataset.url !== url) video.dataset.clip = src;
+      await open(video, url);
       if (move !== newest.current) return;
       const time = footageTime(t, { startAt, trimBefore, playbackRate, loop }, video.duration);
       // A rate slower than a browser plays (Chrome refuses below 1/16) holds the clip on its frame instead.

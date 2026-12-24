@@ -10,12 +10,12 @@ import { tmpdir } from 'node:os';
 import { basename, extname, join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { BRIEF_FILES, MAX_ASSET_BYTES, REFERENCE_EXTENSIONS, isReferenceVideo, type ReferenceList, type ReferenceVideo } from '../shared/api';
-import { ASSET_EXTENSIONS, assetKind } from './asset-kinds';
+import { BRIEF_FILES, MAX_ASSET_BYTES, type ReferenceList, type ReferenceVideo } from '../shared/api';
+import { ASSET_EXTENSIONS as REFERENCE_FILE_EXTENSIONS, assetKind } from '../shared/asset-kinds';
 import { forgetScan } from './reference-scan';
 import { STATE_DIR } from './project';
 
-export const REFERENCE_FILE_EXTENSIONS = [...REFERENCE_EXTENSIONS, ...ASSET_EXTENSIONS];
+export { REFERENCE_FILE_EXTENSIONS };
 
 export const MAX_REFERENCES = 10;
 export const MAX_REFERENCE_SECONDS = 10 * 60;
@@ -39,7 +39,7 @@ const wellNamed = (ref: Partial<ReferenceVideo>): boolean =>
   !!ref && typeof ref.id === 'string' && /^[0-9a-f]{16}$/.test(ref.id) &&
   typeof ref.name === 'string' && typeof ref.file === 'string' &&
   REFERENCE_FILE_EXTENSIONS.some(ext => ref.file === `${ref.id}.${ext}`) &&
-  (ref.kind ?? 'clip') === (assetKind(ref.file) ?? 'clip');
+  (ref.kind ?? 'clip') === assetKind(ref.file);
 
 async function checkLink(path: string) {
   try {
@@ -180,7 +180,7 @@ export async function checkReferenceFiles(ffmpeg: string, paths: (string | Buffe
   const checked: CheckedReference[] = [];
   for (const path of paths) {
     const name = typeof path === 'string' ? basename(path) : 'pasted-' + new Date().toISOString().replace(/[-:.TZ]/g, '') + '.png';
-    const kind = assetKind(name) ?? (isReferenceVideo(name) && extname(name) ? 'clip' : null);
+    const kind = assetKind(name);
     if (!kind) throw new Error(name + ' is not a video, image, font or sound the Studio takes.');
     const info = typeof path === 'string' ? await stat(path) : undefined;
     if (info && !info.isFile()) throw new Error(name + ' is not a file.');
@@ -263,7 +263,7 @@ async function installMedia(dir: string, source: string, name: string, id: strin
   const previous = entries.findIndex(entry => `media/${entry.name}` === current);
   if (previous > 0) entries.unshift(...entries.splice(previous, 1));
   for (const entry of entries) {
-    if (!entry.isFile() || extname(entry.name).toLowerCase() !== ext || entry.name.includes('\\')) continue;
+    if (!entry.isFile() || entry.name.startsWith('.') || extname(entry.name).toLowerCase() !== ext.toLowerCase() || entry.name.includes('\\')) continue;
     const path = join(media, entry.name);
     const info = await lstat(path);
     if (info.isFile() && info.nlink === 1 && info.size === bytes && await fileId(path) === id) return `media/${entry.name}`;
@@ -280,6 +280,32 @@ async function installMedia(dir: string, source: string, name: string, id: strin
     }
   }
 }
+
+/** Only a deliberate import by the person can authorize a matching reference outside use_reference. */
+export const importMediaFiles = (dir: string, files: string[]): Promise<string[]> => serial(dir, async () => {
+  const list = await referenceList(dir);
+  const taken: string[] = [];
+  for (const source of files) {
+    const id = await fileId(source);
+    const ref = list.references.find(item => item.id === id && extname(item.file) === extname(source).toLowerCase());
+    const path = await installMedia(dir, source, basename(source), id, extname(source), ref?.mediaPath);
+    if (ref && path !== ref.mediaPath) {
+      ref.mediaPath = path;
+      await saveList(dir, list);
+    }
+    taken.push(path);
+  }
+  return taken;
+});
+
+/** Keep the one authorized project path in sync when the person moves an unused asset. */
+export const movedMedia = (dir: string, path: string, next?: string) => serial(dir, async () => {
+  const list = await referenceList(dir);
+  const linked = list.references.filter(ref => ref.mediaPath === path);
+  if (!linked.length) return;
+  for (const ref of linked) ref.mediaPath = next;
+  await saveList(dir, list);
+});
 
 /** A whole video is authorized by its exact project path and reference digest; a cut is a new independent file. */
 export const copyReferenceToMedia = (dir: string, id: string, segment?: { ffmpeg: string; from: number; to: number }): Promise<string> =>
@@ -373,13 +399,18 @@ export async function referenceResponse(dir: string, pathname: string, range: st
   const ref = (await referenceList(dir)).references.find((r) => r.id === id && !r.missing);
   if (!ref) return new Response('Not found', { status: 404 });
   const file = referenceFile(dir, ref);
-  const size = (await stat(file)).size;
   if (ref.kind === 'font') return new Response('Not found', { status: 404 });
   const ext = extname(file).slice(1);
   const types: Record<string, string> = { jpg: 'image/jpeg', svg: 'image/svg+xml', mp3: 'audio/mpeg', m4a: 'audio/mp4', webm: 'video/webm' };
   const type = types[ext] ?? (ref.kind === 'image' || ref.kind === 'audio' ? `${ref.kind}/${ext}` : 'video/mp4');
+  return streamMedia(file, type, range, { 'content-security-policy': "default-src 'none'; sandbox" });
+}
+
+/** Only callers that have already validated a project path or reference id may serve a file. */
+export async function streamMedia(file: string, type: string, range: string | null, policy: Record<string, string>): Promise<Response> {
+  const size = (await stat(file)).size;
   const headers = { 'content-type': type, 'accept-ranges': 'bytes', 'cache-control': 'no-store',
-    'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox" };
+    'x-content-type-options': 'nosniff', ...policy };
   const asked = /^bytes=(\d*)-(\d*)$/.exec(range ?? '');
   if (!asked || (!asked[1] && !asked[2])) {
     return new Response(Readable.toWeb(createReadStream(file)) as ReadableStream, { status: 200, headers: { ...headers, 'content-length': String(size) } });

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BuildResult, ChatItem } from '../../../shared/api';
+import { mediaPath } from '../../../shared/preview';
 import { AGENTS_MD_BYTES, FILM, HANDOFF_CHARS, HANDOFF_TAG, handoff, STATE_IMPORT_ERROR, buildDir, buildFilmOnce, filmSkill, hasFilm, located, playbookNotice, playbookSection, skillWithProject, startFilm, watchFilm } from '../film';
 
 vi.mock('electron', () => ({}));
@@ -97,6 +98,29 @@ export default function Main() { return null; }
     const url = /"(build\/ship-[A-Z0-9]+\.glb)"/.exec(bundle)?.[1];
     expect(url).toBeDefined();
     expect(await readFile(join(buildDir(root), url!.slice('build/'.length)), 'utf8')).toBe('glTF');
+  });
+
+  it('attributes bundled media to the exact input, never a matching basename or a path outside project media', async () => {
+    await mkdir(join(root, 'media', 'sub'), { recursive: true });
+    await writeFile(join(root, 'media', 'sub', 'same.png'), 'nested');
+    await writeFile(join(root, 'media', 'same.png'), 'root');
+    await writeFile(join(root, FILM), `import a from './media/sub/same.png'; import b from './media/same.png'; export const images = [a,b];`);
+    const [result] = await builds(1);
+    expect(result?.ok).toBe(true);
+    const inputs = result!.mediaInputs!;
+    expect(Object.values(inputs).sort()).toEqual(['media/same.png', 'media/sub/same.png']);
+    for (const [url, source] of Object.entries(inputs)) {
+      expect(mediaPath(`oms-preview://film/${url}?v=1`, inputs)).toBe(source);
+      expect(await readFile(join(buildDir(root), url.slice(6)), 'utf8')).toBe(source.includes('sub/') ? 'nested' : 'root');
+    }
+    await writeFile(join(root, 'media', 'same.png'), 'nested');
+    const [duplicate] = await builds(1);
+    expect(duplicate?.ok).toBe(true);
+    expect(duplicate?.mediaInputs).toBeUndefined();
+    expect(mediaPath('/project/media/a%20b.png')).toBe('media/a b.png');
+    for (const src of [null, 'https://film/project/media/x.png', 'oms-preview://example-1/project/media/x.png', 'build/same.png', 'project/media/%2E%2E/key', 'project/media/a%5Cb.png', 'project/media/%', '/project/.oms/key']) {
+      expect(mediaPath(src, inputs)).toBeUndefined();
+    }
   });
 
   it('refuses a package it does not provide and the project does not hold', async () => {

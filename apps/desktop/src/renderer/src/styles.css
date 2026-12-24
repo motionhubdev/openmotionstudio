@@ -4225,6 +4225,7 @@ kbd {
   font: 600 10px/13px var(--font-ui);
 }
 .expanded-tool .side-tabs {
+  align-items: center;
   height: 48px;
   padding-inline: 16px;
 }
@@ -4233,6 +4234,8 @@ kbd {
   font-size: 13px;
   font-weight: 600;
 }
+.side-tabs .asset-total { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; margin-left: 6px; }
+.side-tabs .asset-import { margin-right: 8px; }
 .side-tabs .spacer {
   flex: 1;
 }
@@ -5264,118 +5267,6 @@ kbd {
 .brief .note {
   font-size: 10px;
 }
-.asset-actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.asset-empty {
-  padding: 32px 12px;
-  display: flex;
-  align-items: center;
-  flex-direction: column;
-  gap: 12px;
-  text-align: center;
-  color: var(--muted);
-}
-.asset-empty strong {
-  font-weight: 500;
-  font-size: 12px;
-  color: var(--text2);
-}
-.asset-empty p {
-  font-size: 11px;
-  line-height: 1.6;
-}
-.asset-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.asset-grid > li {
-  min-width: 0;
-  border: 1px solid var(--line);
-  border-radius: var(--r-button);
-  overflow: hidden;
-}
-.asset-card {
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  border: none;
-  background: var(--bg);
-  padding: 0 0 10px;
-  text-align: left;
-}
-.asset-card :is(img, .font-preview) {
-  width: 100%;
-  height: 88px;
-  object-fit: contain;
-  background: var(--s2);
-}
-.font-preview {
-  display: grid;
-  place-items: center;
-  color: var(--muted);
-}
-.asset-card :is(strong, small) {
-  margin: 0 8px;
-  width: calc(100% - 16px);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.asset-card strong {
-  font-size: 11px;
-  font-weight: 500;
-}
-.asset-card small {
-  font-size: 10px;
-  color: var(--muted);
-}
-/* An asset is dragged from its card; its play and @ sit over its picture's corners. */
-.asset-grid > li {
-  position: relative;
-  cursor: grab;
-}
-.asset-grid > li:active {
-  cursor: grabbing;
-}
-.asset-grid .icon-button.asset-use,
-.asset-grid .icon-button.asset-play {
-  position: absolute;
-  top: 6px;
-  width: 26px;
-  height: 26px;
-  background: var(--sheet);
-  box-shadow: var(--lift-shadow);
-}
-.asset-grid .asset-use {
-  right: 6px;
-}
-.asset-grid .asset-play {
-  left: 6px;
-}
-/* How many files the video leaves out, and a way to see only those. */
-.asset-filter {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.asset-filter .note {
-  margin: 0;
-}
-.asset-filter .quiet[aria-pressed='true'] {
-  color: var(--text);
-  font-weight: 500;
-}
-
 /* An asset's name, its extension kept beside the field, and Rename. */
 .asset-rename {
   display: flex;
@@ -5409,23 +5300,6 @@ kbd {
 .dialog-actions .spacer {
   flex: 1;
 }
-.asset-trash {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--bad);
-}
-
-.asset-used {
-  margin-right: 6px;
-  color: var(--good);
-  font-weight: 500;
-}
-.font-preview {
-  font-size: 26px;
-  color: var(--text);
-}
-/* A drop target says it will take what is dragged over it. */
 /* The + menu opens upward over the composer, as wide as it, as @ does. */
 .add-picker {
   display: contents;
@@ -5449,10 +5323,16 @@ kbd {
   font-variant-numeric: tabular-nums;
 }
 
-/* The drop surface sits above the preview iframe, including the title bar and panel edges. */
+/* Let a file drag cross into the picture or asset library without the hint intercepting it. */
 .project-drop {
   position: fixed;
-  inset: 0;
+  pointer-events: none;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 22px 36px;
+  border-radius: var(--r-panel);
+  box-shadow: var(--lift-shadow);
   z-index: 1000;
   -webkit-app-region: no-drag;
   display: grid;
@@ -5479,7 +5359,7 @@ kbd {
   text-align: center;
   pointer-events: none;
 }
-.project-drop strong { margin-top: 8px; color: var(--text); font-size: 20px; font-weight: 600; }
+.project-drop strong { color: var(--text); font-size: 14px; font-weight: 600; }
 .project-drop span { color: var(--text2); font-size: 14px; }
 .attachment-progress, .attachment {
   display: flex;
@@ -5749,21 +5629,6 @@ kbd {
 .composer.dropping {
   outline: 2px dashed var(--cobalt);
   outline-offset: -4px;
-}
-.asset-audio {
-  display: block;
-  width: 100%;
-  margin-bottom: 16px;
-}
-
-.asset-large {
-  display: block;
-  width: 100%;
-  max-height: 50vh;
-  object-fit: contain;
-  margin-bottom: 16px;
-  border-radius: var(--r-button);
-  background: var(--bg);
 }
 .modal-shell:focus {
   outline: none;

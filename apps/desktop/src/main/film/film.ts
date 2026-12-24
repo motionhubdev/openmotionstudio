@@ -17,6 +17,7 @@ import { copyFile, lstat, open, readFile, realpath, stat, writeFile } from 'node
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { type BuildResult, type ChatItem, type PlaybookNeed, openQuestion } from '../../shared/api';
 import { motionFaces } from '../motions';
+import { assetKind } from '../../shared/asset-kinds';
 import { STATE_DIR } from '../project';
 import { fileId, referenceList } from '../references';
 import { isReferenceVideo, REFERENCE_EXTENSIONS } from '../../shared/api';
@@ -377,7 +378,23 @@ export function reporter(onBuilt: (result: BuildResult, inputs: string[]) => voi
           for (const reason of faces.skipped) console.warn(`A motion's face was left out: ${reason}`);
           await writeFile(join(output, FACES), faces.css);
         }
-        onBuilt({ ok: errors.length === 0, version, errors }, Object.keys(result.metafile?.inputs ?? {}));
+        // Imports become hashed URLs. Only the bundler knows which nested file each output came from.
+        const mediaInputs: Record<string, string> = {};
+        if (!errors.length && result.metafile) {
+          // Identical files with the same name coalesce into one output listing only the first input.
+          const imports = new Map<string, number>();
+          for (const info of Object.values(result.metafile.outputs)) {
+            for (const { path, kind } of info.imports) if (kind === 'file-loader') imports.set(path, (imports.get(path) ?? 0) + 1);
+          }
+          for (const [file, count] of imports) {
+            const inputs = Object.keys(result.metafile.outputs[file]?.inputs ?? {});
+            const path = inputs[0];
+            if (count === 1 && inputs.length === 1 && path?.startsWith('media/') && assetKind(file) && assetKind(file) === assetKind(path)) {
+              mediaInputs[`build/${basename(file)}`] = path;
+            }
+          }
+        }
+        onBuilt({ ok: errors.length === 0, version, errors, ...(Object.keys(mediaInputs).length ? { mediaInputs } : {}) }, Object.keys(result.metafile?.inputs ?? {}));
       });
     },
   };

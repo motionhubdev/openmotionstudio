@@ -1,6 +1,6 @@
 # The assistant panel
 
-> **Status:** Current · **Updated:** 2026-12-23
+> **Status:** Current · **Updated:** 2026-12-24
 
 How the assistant panel was rebuilt around turns, in five slices, each its own pull request driven in the app: what each turn did, what it cost and how long it took, a composer that gathers what the next message carries, and the settings of the person's own coding agent. How it looks now is in `design.md`, how it works in `architecture.md`.
 
@@ -107,7 +107,10 @@ the tray holds the two kinds of card as before, under one head), and Send reads 
   with its number or kind, its moment and its note, removable; Send reads "Send 3 edits" when the tray holds any.
 - **@** opens a picker over the film's scenes, layers and lines and the project's assets, motions and reference files, grouped, typed to
   filter; a pick joins the tray.
-- **+** adds videos, images, audio and fonts as references. Pasting and dropping external files do the same.
+- **+**, pasting and dropping external files on the assistant add videos, images, audio and fonts as references.
+  A project asset dragged into the composer instead attaches its existing project-relative path. Multi-selection
+  shares the eight-reference limit. A drop on the picture prepares a marked request for the person to review,
+  not an immediate edit. See [Project assets](creator-workflow.md#project-assets).
 - **Tests**: the picker's matching and grouping; a reference the tray sends is the one the IPC validates (as today).
 
 ## Slice 5: questions, errors and the empty conversation

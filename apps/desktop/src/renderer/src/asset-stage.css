@@ -1,0 +1,44 @@
+.picture .asset-hit,
+.picture .asset-drop-hint {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+}
+.picture .asset-hit {
+  outline: 2px solid var(--cobalt);
+  outline-offset: -2px;
+  background: color-mix(in srgb, var(--cobalt) 12%, transparent);
+}
+.picture .asset-drop-hint {
+  left: 50%;
+  top: 12px;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 7px 12px;
+  color: var(--text);
+  background: var(--sheet);
+  border-radius: var(--r-button);
+  box-shadow: var(--float-shadow);
+  font-size: 12px;
+}
+.picture .mark-ask:has(.stage-asset-actions) {
+  max-height: calc(100% - 16px);
+  overflow-y: auto;
+}
+.asset-choice strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.stage-asset-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.stage-asset-actions .button {
+  flex: 1 0 auto;
+  justify-content: center;
+  font-size: 12px;
+}

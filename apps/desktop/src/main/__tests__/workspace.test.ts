@@ -179,6 +179,17 @@ it('waits for a stopped session’s turn to settle before releasing its project 
   expect(second.state.previewSource()).toBe(a);
 });
 
+it('accepts only native absolute paths for dropped assets and returns the project location', async () => {
+  const editor = workspace();
+  await editor.state.open(projectAt(a));
+  const logo = join(b, 'logo.png');
+  await writeFile(logo, 'image');
+  for (const paths of [[], ['logo.png'], [logo, null], 'logo.png']) {
+    await expect(call(editor.state, CHANNELS.importAssets, paths)).rejects.toThrow('Drop files from your computer');
+  }
+  await expect(call(editor.state, CHANNELS.importAssets, [logo])).resolves.toMatchObject({ taken: ['media/logo.png'] });
+});
+
 it('keeps a hidden editor’s task running and reports progress without replacing it on a rejected second send', async () => {
   const editor = workspace();
   await editor.state.open(projectAt(a));
@@ -190,6 +201,7 @@ it('keeps a hidden editor’s task running and reports progress without replacin
   expect(editor.state.task()).toMatchObject({ status: 'running', title: 'Keep creating', activity: 'Time the captions', background: true });
   expect(mocks.turns[0].context.signal.aborted).toBe(false);
   await expect(call(editor.state, CHANNELS.sendMessage, 'A duplicate', [], [], 1)).rejects.toThrow('current task');
+  await expect(call(editor.state, CHANNELS.importAssets, [])).rejects.toThrow('current task');
   // Inputs for the next message are accepted during a turn, and still checked before reading any file.
   await expect(call(editor.state, CHANNELS.addDroppedReferences, [])).rejects.toThrow('Drop files from your computer');
   await expect(call(editor.state, CHANNELS.references)).resolves.toMatchObject({ references: [] });

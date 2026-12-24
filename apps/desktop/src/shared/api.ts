@@ -29,6 +29,8 @@ export interface BuildResult {
   version: number;
   /** The bundler's errors, formatted as it prints them. */
   errors: string[];
+  /** Public bundle names mapped to their unambiguous project media inputs, never absolute paths. */
+  mediaInputs?: Record<string, string>;
   /** Where the film's final verification stands for this build (film/verify.ts): told by the Studio's main process. */
   verification?: Verification;
 }
@@ -1357,7 +1359,7 @@ export interface FormChanges {
  */
 export interface ReferenceVideo {
   /** Entries written before mixed attachments are videos. */
-  kind?: 'image' | 'font' | 'audio' | 'clip';
+  kind?: Asset['kind'];
   /** Project-relative copy explicitly selected for direct use. */
   mediaPath?: string;
   /** The first 16 hex of the file's SHA-256. */
@@ -1400,8 +1402,10 @@ export interface ReferenceList {
 export interface Asset {
   path: string;
   name: string;
-  kind: 'image' | 'font' | 'audio';
+  kind: 'image' | 'font' | 'audio' | 'clip';
   bytes: number;
+  /** File creation time in milliseconds, for the recent-assets sort. */
+  importedAt?: number;
   /** Whether the film's code names it. */
   used?: boolean;
 }
@@ -1623,7 +1627,8 @@ export interface StudioApi {
   /** Updates one of My playbooks to the newer version its source offers, once the person agrees to what it replaces. */
   updatePlaybookFrom(folder: string): Promise<Playbook | null>;
   projectAssets(): Promise<Asset[]>;
-  importAssets(): Promise<Asset[]>;
+  /** Pick files or take a native drop. `taken` gives the actual project paths in input order. */
+  importAssets(files?: File[]): Promise<{ assets: Asset[]; taken: string[] }>;
   /** The open project's files for the code view: everything but its dot folders and node_modules, then the managed .oms/jobs/. */
   projectFiles(): Promise<ProjectFile[]>;
   /** A text file of the open project, as it is on disk now. */
@@ -1651,8 +1656,8 @@ export interface StudioApi {
   referencePeaks(id: string): Promise<{ seconds: number; peaks: number[] }>;
   /** Renames an asset the video does not use, keeping its extension; resolves with the assets as they now are. */
   renameAsset(path: string, name: string): Promise<Asset[]>;
-  /** Moves an asset the video does not use to the system's trash; resolves with the assets as they now are. */
-  trashAsset(path: string): Promise<Asset[]>;
+  /** Moves unused assets to the system's trash; resolves with the assets as they now are. */
+  trashAsset(path: string | string[]): Promise<Asset[]>;
   reviewFilm(): Promise<FilmReview>;
   /** Keeps a check's reminder (kind `reminder`) confirmed by the person, until what it is about changes. */
   confirmReminder(id: string): Promise<void>;

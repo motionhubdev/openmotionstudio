@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-24 — Browse project assets and choose how to use a dropped file
+
+- **What:** Import video alongside images, audio and fonts. Use the Assets sidebar for a quick preview or open Asset library to filter, sort, inspect and select several files. Drop an external file on the assistant for reference, on Assets to import it, or on the picture to prepare a request at that spot. Over a recognized image or video, choose whether to replace just that element or add a new one. Review the request before sending. Jump to observed uses without guessing where an asset appears.
+- **Why:** A file shown to the assistant as inspiration is different from one meant to appear in the film. The drop target now makes that choice explicit.
+- **Breaking:** None
+- **Upgrade:** Nothing. To keep a file as a reference rather than importing it, drop it on the assistant instead of the picture or Assets.
+- **Refs:** [Project assets](docs/tech/creator-workflow.md#project-assets), [Workspace design](docs/design.md#the-workspace)
+
 ## 2026-12-24 — Review a film and improve its playbook in the editor
 
 - **What:** Play an example, see what to prepare, read the full method and quote a passage in chat. Check the current film without editing it, or ask the assistant to suggest reusable changes for approval. Review lessons, preview related films and compare or restore saved versions. New lessons can show their source film locally; sharing omits that label even when lessons are included.

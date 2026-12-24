@@ -10,6 +10,7 @@
 //   window.__omsMark(box | null)  outlines a box (fractions of the frame) for a still of a mark
 
 import { type FilmInfo, type FromPreview, type PickedElement, TWEAKABLE, type ToPreview, declaredWeights } from '../shared/preview';
+import { drawnMedia } from './drawn-media';
 
 declare global {
   interface Window {
@@ -160,7 +161,7 @@ addEventListener('message', (event: MessageEvent<ToPreview>) => {
   } else {
     message = { type: 'oms:picked', element: null, box: null, levels: 0 };
   }
-  parent.postMessage(message, '*');
+  parent.postMessage({ ...message, request: event.data.request, media: element && drawnMedia(element) } satisfies FromPreview, '*');
 });
 
 let outline: HTMLDivElement | null = null;

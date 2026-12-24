@@ -2175,22 +2175,32 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
 
   function registerHandlers(): void {
     handle(CHANNELS.projectAssets, () => projectAssets(requireOpen().project.path));
-    handle(CHANNELS.importAssets, async (event) => {
+    const droppedPaths = (paths: unknown): string[] => {
+      if (!Array.isArray(paths) || !paths.length || !paths.every(p => typeof p === 'string' && isAbsolute(p)))
+        throw new Error('Drop files from your computer to import them.');
+      return paths;
+    };
+    handle(CHANNELS.importAssets, async (event, files: unknown) => {
       const state = requireOpen();
       if (working || exporting) throw new Error('Finish the current task before importing files.');
       const controller = new AbortController();
       working = controller;
       try {
-        const window = host.window?.() ?? BrowserWindow.fromWebContents(event.sender);
-        const options: OpenDialogOptions = {
-          title: (await studioTranslator())('Bring images, fonts and sounds into your film'),
-          properties: ['openFile', 'multiSelections'],
-          filters: [{ name: 'Images, fonts and sounds', extensions: ASSET_EXTENSIONS }],
-        };
-        const chosen = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
-        if (chosen.canceled) return projectAssets(state.project.path);
+        let paths: string[];
+        if (files === undefined) {
+          const window = host.window?.() ?? BrowserWindow.fromWebContents(event.sender);
+          const t = await studioTranslator();
+          const options: OpenDialogOptions = {
+            title: t('Import assets'),
+            properties: ['openFile', 'multiSelections'],
+            filters: [{ name: t('Videos, images, fonts and audio from your computer'), extensions: ASSET_EXTENSIONS }],
+          };
+          const chosen = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
+          if (chosen.canceled) return { assets: await projectAssets(state.project.path), taken: [] };
+          paths = chosen.filePaths;
+        } else paths = droppedPaths(files);
         if (open !== state) throw new Error('The project was closed.');
-        return importAssets(state.project.path, chosen.filePaths);
+        return await importAssets(state.project.path, paths, ffmpegPath());
       } finally {
         if (working === controller) working = null;
       }
@@ -2224,13 +2234,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         return chosen.canceled ? null : chosen.filePaths;
       }),
     );
-    handle(CHANNELS.addDroppedReferences, (_event, paths: unknown) =>
-      takeReferences(async () => {
-        if (!Array.isArray(paths) || !paths.length || !paths.every((p) => typeof p === 'string' && isAbsolute(p)))
-          throw new Error('Drop files from your computer to import them.');
-        return paths as string[];
-      }),
-    );
+    handle(CHANNELS.addDroppedReferences, (_event, paths: unknown) => takeReferences(async () => droppedPaths(paths)));
     handle(CHANNELS.showReference, (_event, id: unknown) => showReference(requireOpen().project.path, id));
     handle(CHANNELS.setReferenceOffset, (_event, id: unknown, seconds: unknown) => setReferenceOffset(requireOpen().project.path, id, seconds));
     handle(CHANNELS.removeReference, (_event, id: unknown) => {

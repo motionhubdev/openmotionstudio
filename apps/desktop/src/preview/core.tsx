@@ -30,6 +30,7 @@ import * as jsxRuntime from 'react/jsx-runtime';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { filmConsoleError, type FilmInfo, type FromPreview, type ToPreview, saidText } from '../shared/preview';
+import { drawnMedia } from './drawn-media';
 import { Footage, FootageClockContext, type FootageClock, footageLoading, footageSettled } from './footage';
 import { FilmAudio } from './sound';
 
@@ -322,7 +323,30 @@ function Player({ Film, film }: { Film: ComponentType; film: FilmInfo }) {
     };
   }, [playing, film, audio, from]);
 
-  useEffect(() => post({ type: 'oms:time', t, playing }), [t, playing]);
+  // Only sample the editor's playback, never render pages or standalone players. A paused seek may finish loading later.
+  const sampled = useRef(-Infinity);
+  useEffect(() => {
+    const report = () => {
+      const media = new Set<string>();
+      for (const element of document.querySelectorAll('img, video')) {
+        const src = drawnMedia(element);
+        if (!src || media.has(src) || !element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+        const r = element.getBoundingClientRect();
+        if (r.width && r.height && r.right > 0 && r.bottom > 0 && r.top < innerHeight && r.left < innerWidth) media.add(src);
+      }
+      post({ type: 'oms:time', t, playing, ...(media.size ? { media: [...media] } : {}) });
+    };
+    if (location.host !== 'film' || (playing && Math.abs(t - sampled.current) < 0.25)) return post({ type: 'oms:time', t, playing });
+    sampled.current = t;
+    report();
+    if (playing) return;
+    document.addEventListener('load', report, true);
+    document.addEventListener('loadeddata', report, true);
+    return () => {
+      document.removeEventListener('load', report, true);
+      document.removeEventListener('loadeddata', report, true);
+    };
+  }, [t, playing]);
   const clock = useMemo(() => ({ playing }), [playing]);
 
   return <Frame Film={Film} film={film} t={t} scale={scale} clock={clock} assets={assets} />;

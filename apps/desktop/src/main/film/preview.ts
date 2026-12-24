@@ -10,11 +10,11 @@
 //   oms-preview://film/project/<file>    the project's own files (a motion's poster, previews and faces)
 
 import { app, protocol, type Session, type WebContents } from 'electron';
-import { join } from 'node:path';
+import { extname, join } from 'node:path';
 import { catalogueResource } from '../motions';
 import { buildDir } from './film';
-import { filmFile, filmPolicy } from './serve';
-import { referenceResponse } from '../references';
+import { filmFile, filmPolicy, safePreviewFile, TYPES } from './serve';
+import { referenceResponse, streamMedia } from '../references';
 import { PICTURE_HOST, pictureResponse } from '../pictures';
 import { PLUGIN_SCHEME } from '../plugins/host';
 
@@ -103,6 +103,20 @@ export function servePreview(session: Session, film: () => string | null, exampl
     // A picture of the conversation, for the Studio's own panel (ADR 0066): a film's page cannot reach this host either.
     if (url.host === PICTURE_HOST) return pictureResponse(dir, url.pathname);
     if (url.host !== 'film') return new Response('Not found', { status: 404 });
+    // Chromium seeks in the original project media without buffering a multi-gigabyte file in the main process.
+    const type = TYPES[extname(url.pathname).toLowerCase()];
+    if (url.pathname.startsWith('/project/') && (type?.startsWith('video/') || type?.startsWith('audio/'))) {
+      try {
+        const file = await safePreviewFile(dir, url.pathname.slice('/project/'.length), true);
+        if (!file) return new Response('Not found', { status: 404 });
+        return await streamMedia(file, type, request.headers.get('range'), {
+          'content-security-policy': filmPolicy(FILM_ORIGIN), 'access-control-allow-origin': '*',
+        });
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+        return new Response('Not found', { status: 404 });
+      }
+    }
     const found = await filmFile(dir, buildDir(dir), studioScripts(), url.pathname);
     if (found) return respond(found.body, found.type);
     return new Response('Not found', { status: 404 });

@@ -81,6 +81,8 @@ export interface Box {
 
 /** The element drawn at a point the person picked, as the page describes it. */
 export interface PickedElement {
+  /** Resolved by the editor against its own build, not accepted from a frame. */
+  assetPath?: string;
   /** Its place among its ancestors: `div#root > h1#title.clip`. */
   path: string;
   /** Its words, shortened. */
@@ -121,6 +123,19 @@ export function declaredWeights(stack: string, faces: Iterable<{ family: string;
 export const TWEAKABLE = ['font-size', 'font-weight', 'color', 'background-color', 'opacity'] as const;
 export type Tweakable = (typeof TWEAKABLE)[number];
 
+export interface AssetLocation { path: string; t: number; scene?: string }
+
+/** Read a media URL as a name only. It never authorizes a read or leaves the editor as a file handle. */
+export function mediaPath(src: unknown, inputs?: Record<string, string>): string | undefined {
+  if (typeof src !== 'string' || src.length > 4096 || /[\\\x00-\x1f]/.test(src)) return;
+  const raw = src.replace(/^oms-preview:\/\/film\//, '').replace(/^\.?\//, '').split(/[?#]/)[0]!;
+  if (!/^(build|project)\//.test(raw) || /%2f/i.test(raw)) return;
+  let decoded: string;
+  try { decoded = decodeURIComponent(raw); } catch { return; }
+  const path = decoded.startsWith('project/') ? decoded.slice(8) : inputs?.[decoded];
+  if (path?.startsWith('media/') && !/[\\:\x00-\x1f]/.test(path) && path.split('/').every(p => p && p !== '.' && p !== '..')) return path;
+}
+
 export type ToPreview =
   | { type: 'oms:play' }
   | { type: 'oms:pause' }
@@ -130,7 +145,7 @@ export type ToPreview =
   /** Whether the preview's sound is off. */
   | { type: 'oms:mute'; muted: boolean }
   /** The element drawn at a point, in fractions of the frame, or the one `depth` elements around it (studio/pick.js answers). */
-  | { type: 'oms:pick'; x: number; y: number; depth?: number }
+  | { type: 'oms:pick'; x: number; y: number; depth?: number; request?: number }
   /** Tries a look (and, for an element of text alone, words) on the element last picked, replacing any tried before; none restores it. */
   | { type: 'oms:tweak'; styles: Partial<Record<Tweakable, string>>; text?: string }
   /** Draws one layer alone, every other <Layer> hidden; null draws them all again (studio/pick.js). */
@@ -141,12 +156,12 @@ export type ToPreview =
 export type FromPreview =
   | { type: 'oms:ready'; film: FilmInfo }
   /** Where the picture is; from a still (?render=1) told where by its parent, with whether an image it shows is still loading. */
-  | { type: 'oms:time'; t: number; playing: boolean; loading?: boolean }
+  | { type: 'oms:time'; t: number; playing: boolean; loading?: boolean; media?: string[] }
   | { type: 'oms:error'; message: string }
   /** Playing, what the film still loads (useAsset), by label: the frame drawn now is drawn without it. Empty once it has loaded. */
   | { type: 'oms:loading'; labels: string[] }
   /** `levels` is how many elements, the innermost first, a pick at that point can step out through. */
-  | { type: 'oms:picked'; element: PickedElement | null; box: Box | null; levels: number }
+  | { type: 'oms:picked'; element: PickedElement | null; box: Box | null; levels: number; request?: number; media?: string }
   /** oms's web player's frame, which loads nothing itself: asks its player for a clip the film carries beside it (clips/…). */
   | { type: 'oms:clip'; src: string }
   /** The model viewer (src/preview/model.ts), once its GLB has loaded: its size along x, y and z, in metres, and what it holds. */

@@ -179,10 +179,12 @@ A top bar over a grid of panels (`project-view.tsx`):
   Full screen is the stage alone, picture and foot, with no corners; Esc or the button leaves it.
 - **Project tools** switch only the right panel: Outline and Assets (with its count), then icons for Versions and
   Checks (with the issue count). Versions also opens from the project menu. Expand Assets to browse the same collection
-  in Asset library; both sizes offer search and filters for images, audio and fonts.
-  Dragging external files covers the editor with a tinted drop target above the preview. Dropping opens the assistant,
-  shows preparation beside the composer and attaches references without sending. Start from a look, on an empty
-  conversation, opens the motion library.
+  in Asset library. Both views search and filter images, videos, audio and fonts.
+- **External drops** follow the target. The assistant attaches a reference. Assets imports project media. The picture
+  pauses and prepares a placement request with the imported asset and a mark. Other areas keep the reference action.
+  Highlight a recognized image or video under a single visual file and offer **Replace asset**, **Add as new** or
+  **Cancel** before importing. Replacement targets the selected element, not every use of the file. If the target is
+  unknown, keep the position without guessing an element. No drop sends a message or edits the film on its own.
 - The assistant's width (280 to 560 px) and the right panel's (280 to 480 px) are dragged at their edges, and the
   timeline's height (120 to 420 px) at its top: the handles sit in the gaps between the panels and take the arrow keys
   too. The stage takes the height the timeline leaves, and keeps 200 px in a short window, where the timeline gives way. The timeline folds to its head, and the
@@ -441,7 +443,7 @@ not agents or exports. Switching to another application leaves playback alone.
   and the answer. A failed turn is a sheet card with a `--bad` edge: what went wrong and, on the last turn only, what to
   do (Open Models, or Sign in, or Change the cap, primary; Use another agent; Try again while the message is back in
   the box, which the card says). An empty conversation is "What should this film do?", four start cards in two
-  columns (Explain an idea, Introduce something, Start from a look, each putting the start of a message in the box;
+  columns (Explain an idea and Introduce something start a message; Start from a look opens the motion library;
   Write a brief, which opens the brief under them), and a line on pointing at the picture (C, a drag on the Marks
   row, @). What an outside agent asks leave to do is a sheet card with
   a `--bad` edge: its title, the command or paths in mono, its reason, and its answers on one row: Allow once, the
@@ -462,7 +464,7 @@ not agents or exports. Switching to another application leaves playback alone.
   messages of the conversation the person sent, and ↓ on its last goes to its end and from there forward to what they
   were writing; when a turn ends with the agent's
   `suggest_next`, the empty composer shows it as its placeholder in `--muted` with a Tab key at its right, and Tab or →
-  takes it in to be read and sent (Escape sets it aside; it is kept nowhere and goes with the next turn); + and @ at its start (+ opens, upward, Add reference files, From the assets and From the motion library; external files and pasted screenshots join the reference library, not media/), and at its end its agent as a quiet chip beside the send controls.
+  takes it in to be read and sent (Escape sets it aside; it is kept nowhere and goes with the next turn); + and @ at its start (+ opens, upward, Add reference files, From the assets and From the motion library; external files added through the assistant and pasted screenshots join the reference library, not media/), and at its end its agent as a quiet chip beside the send controls.
   The assistant's head is hide, then the context
   meter (a 36 px bar, muted, `--accent` from four fifths full, and the tokens used over the model's window in mono; the
   exact count on hover), shown only where the agent says its window, kept until the next turn reports one or the
@@ -525,13 +527,19 @@ not agents or exports. Switching to another application leaves playback alone.
   unknown, or, in ink at 500, `Outdated: blender/scene.blend changed after this export`, followed, while MCP for Blender
   is on, by a link that puts a request to export it again in the composer, for the person to read and send. "Loading
   parts/scene.glb…" sits muted at the stage's foot while it loads; a load that fails is a callout naming the file.
-- **Assets** (`assets-panel.tsx`): images, fonts and sounds under `media/`, each a card dragged from the side panel onto the picture (a
-  mark where it falls, Put it here, with the asset as a reference) or onto the composer (a reference); @ on its corner
-  adds it to the message. A sound plays in place with its length, a typeface shows itself (Aa 永), and a file the
-  film's code names is marked In use. When some are not used, a line says how many, with Show only these. A file
-  opened shows large; one the video does not use can be renamed there (its extension kept beside the field) or moved
-  to the system's trash, and one it uses says why it cannot be. The list is read again when the window comes back
-  into focus or the film is rebuilt; there is no refresh button.
+- **Assets** keeps quick actions beside the picture. Click for a large preview, play a sound or add a file to the
+  message. Dragging a project asset to the composer refers to the existing file; dropping it on the picture also
+  marks where to use it. Neither copies it again. Pick a recognized image or video to view its original or choose
+  a replacement. A replacement picker takes one compatible asset, not a batch.
+- **Asset library** has grid and list views. Filter by usage and sort by recent imports, name or size. One click
+  selects an item for inspection, a double click previews it. Use checkmarks or Ctrl/⌘ to select multiple files,
+  Shift for a range and Ctrl/⌘ A for visible results. Arrow keys move, Space previews or plays, Escape closes the
+  preview. Attach the selection to a message or confirm moving unused items to the system trash. In-use files stay
+  put. Renaming one unused file preserves its extension.
+  - Show transparency on a checkerboard with zoom and fit controls. A clip has a frame preview and a player with
+    transport controls. Audio shows its waveform; fonts have editable sample text and size.
+  - Usage locations are links to observed pictures or declared sound times. A file can be in use without a known
+    moment. Never show a guessed range or treat an unsampled scene as proof that a file is unused.
 - **Voice** (Settings) opens with **My voice**: a row a voice the person keeps, its source as a tag (Recording green,
   Clone cobalt, AI voice grey), the voice in mono with its provider, a note field, Hear, Make default (or the Default
   mark) and Remove (a clone: Forget, which deletes it at its provider; one not yet heard says by when); then Clone a

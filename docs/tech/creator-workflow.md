@@ -1,6 +1,6 @@
 # The creator's workflow
 
-> **Status:** Current · **Updated:** 2026-12-21
+> **Status:** Current · **Updated:** 2026-12-24
 
 How a creator explores a film, points at a change, checks the result and returns to earlier source.
 
@@ -60,14 +60,37 @@ The Motions panel can preview a catalogue reel before adding it. The main proces
 `.oms/reels/`, capped at 50 MB, and the renderer plays the local preview URL. HTML players use an opaque sandbox and a separate catalogue host/CSP
 that cannot fetch project files; all remote asset requests remain in the main process. A film reaches only the film
 host, by fetch or by navigation, so it can never have the main process fetch a URL it wrote. A missing reel is explained.
-The Assets panel lists images, fonts and sounds (MP3, WAV, M4A, OGG, played in place) under `media/`, imports directly through its own file picker, and attaches their
-project-relative paths to messages: with @, or dragged onto the composer, or dragged onto the picture as a mark asking
-for the file there. A file the film's code names is marked in use. A file the video does not use can be renamed beside itself, keeping its extension
-(`renameAsset`), or moved to the system's trash (`trashAsset`, Electron's `shell.trashItem`), never deleted
-outright; both take only a path the Studio listed, and refuse one the film's code names. Imports keep originals, avoid overwriting names, and are capped at 50 MB per file.
-A font is listed, not installed into the operating system. A film's sounds are `<Sound>` elements
-(see the architecture, "Sound"), and a recorded clip is a `<Video>` the film imports (the architecture, "Video"); the
-Assets panel does not list clips yet, and media generation is outside this slice.
+
+## Project assets
+
+The Assets sidebar and **Tools → Asset library** use the same `media/` files. The sidebar keeps preview, playback
+and attachment next to the film. The library adds grid and list views, usage filters, sorting and a detail view.
+A file's creation time supplies the recent order, not an inferred time of first use in the film.
+
+- **Import** with the file picker or drop files on either asset view. The preload gets paths from actual dropped
+  files; the main process checks the files, keeps the originals and returns the project paths it took. A regular
+  file directly in `media/` with identical contents and the same extension is reused even under a different name.
+  A name collision with different contents gets a numbered suffix, never an overwrite.
+  Video (MP4, MOV, WebM, M4V) must pass the video probe and be at most 10 minutes and 2 GB. Images, sound and fonts
+  have a 50 MB limit per file. Previewing a font never installs it. A video's own player can seek by byte range.
+  Audio previews use the timeline's `soundPeaks`, which covers at most the first 30 minutes.
+- **Use in a request.** Choose one or more files, use @ or drag an asset into chat to attach project-relative paths
+  within the message's eight-reference limit. This does not make reference-library copies. Dropping on the picture
+  pauses playback and adds a position mark. External files dropped there are imported first. If one image or video
+  hits a recognized image or video, choose whether to replace that element or add a new one **before** the import;
+  cancel takes no file. A pick on recognized media can also preview the original or start a replacement. None of
+  these actions sends the draft, changes the film or overwrites a source file.
+- **Locate a use.** An image or video can report its actual source when picked (`oms:picked`) or sampled during
+  editor preview (`oms:time`). Resolve only a known project path or an unambiguous build mapping (`mediaInputs`),
+  never a matching basename. Locations are navigation hints for this build, not file access or a scan of every
+  frame. A rebuild clears observations. Sound locations come from `FilmInfo.sounds`. With no verified location,
+  there is no time to seek to.
+- **Organize.** In-use status comes from a project path named in source, independent of preview sampling. Rename
+  one unused file in place, keeping its extension, or confirm moving unused files to the system trash. A mixed
+  selection leaves in-use files alone. The main process rechecks the requested paths against the project's listed
+  files before moving any. It never deletes them outright.
+
+## Reference files
 
 Home and project chat keep external files as **references**. Picking, pasting and dropping share the same intake rules for video, images, fonts and sound. The assistant studies a reference by default and uses [use_reference](reference-remake.md) only for source material the person wants in the film. The original stays in the reference library. For video, the Studio probes it with the shipped ffmpeg, refuses one over 10 minutes, over 2 GB, one ffmpeg cannot read and an eleventh,
 copies it while hashing into `.oms/references/<first 16 hex of its SHA-256>.<ext>` (the same file is taken

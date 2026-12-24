@@ -2,14 +2,14 @@
 
 See [audiovisual analysis and acceptance](reference-av.md) for the new tools, command workflows and measurements.
 
-> **Status:** Current · **Updated:** 2026-12-20
+> **Status:** Current · **Updated:** 2026-12-24
 
 How a person remakes a video they admire in the Studio, end to end: what they do, what lands on the disk, and what the
 agent and the preview do, on the decisions of [ADR 0027](../adr/0027-a-reference-video-is-studied-never-shown.md).
 
 ## In one paragraph
 
-The person adds a reference video (picked from the composer's + menu, or dropped on the workspace). The Studio keeps it
+The person adds a reference video (picked from the composer's + menu, or dropped on the assistant). The Studio keeps it
 in `.oms/references/`, finds its cuts once, and attaches it to the next message. The agent studies it with
 `study_reference`, which answers one contact sheet of frames with their times and the cuts; the first time, it writes
 the look as a project motion and the shots as `shots.md` and asks the person to confirm the shots, then writes
@@ -20,7 +20,8 @@ reference: its build refuses the Studio's folder and unauthorized video copies, 
 
 ## The person's path
 
-1. **Add a reference.** **Add reference files** accepts videos (MP4, MOV, WebM, M4V), pictures, fonts and sounds. Home and the editor also accept drops, pasted files and PNG screenshots. Each one taken, new or already held, joins the
+1. **Add a reference.** **Add reference files** accepts videos (MP4, MOV, WebM, M4V), pictures, fonts and sounds. Home and the assistant also accept drops, pasted files and PNG screenshots. Dropping on Assets or the picture
+   instead uses the [project asset flow](creator-workflow.md#project-assets). Each reference taken, new or already held, joins the
    next message as a reference chip and is @-able under **References**. A file is refused with why: longer than 10
    minutes, larger than 2 GB, not a video ffmpeg can read, or an eleventh video. Other files have a 50 MB limit.
 2. **Ask.** "/video-recreate Make a 15-second launch film for my product in the rhythm of this, from 0:12 to 0:27." The reference
@@ -134,8 +135,10 @@ own host alone, and a test holds it so.
 
 An esbuild plugin in `filmOptions` (`film/film.ts`, shared by `oms`) fails a module whose real path lies inside the
 project's `.oms/` (both sides resolved, so a Windows 8.3 short name matches; case folded on macOS and Windows
-only), and a video whose size and hash are a listed reference's: a copy made with a shell. The sole exception is the specific media path recorded for direct use. A list it cannot read stops
-the build rather than letting a copy through.
+only), and a video whose size and hash match a listed reference. Only the specific media path recorded for direct
+use is exempt. Explicitly importing the same video as an asset reuses its authorized copy or records the imported
+path; it does not authorize other copies. Renaming that asset in the Studio updates its authorized path; moving it
+to the trash clears the authorization. An unreadable list stops the build rather than letting a copy through.
 
 ## The agent
 

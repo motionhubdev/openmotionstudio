@@ -1,13 +1,13 @@
-// Local, creator-supplied images, fonts and sounds. Paths entering this module come only from
+// Local, creator-supplied images, videos, fonts and sounds. Paths entering this module come only from
 // the native picker, a drop or a paste (a pasted picture's bytes from the main process's own clipboard); the renderer can name only an asset already listed by the app.
-import { constants } from 'node:fs';
-import { copyFile, mkdir, readdir, realpath, rename, stat } from 'node:fs/promises';
+import { readdir, realpath, rename, stat } from 'node:fs/promises';
 import { basename, dirname, extname, join, relative } from 'node:path';
 import { MAX_ASSET_BYTES, type Asset } from '../shared/api';
 import { writablePath } from './agent/tools';
 import { folderName, projectSource } from './project';
-import { assetKind as kind } from './asset-kinds';
-export { ASSET_EXTENSIONS } from './asset-kinds';
+import { assetKind as kind } from '../shared/asset-kinds';
+import { checkReferenceFiles, importMediaFiles, movedMedia } from './references';
+export { ASSET_EXTENSIONS } from '../shared/asset-kinds';
 export async function projectAssets(dir: string): Promise<Asset[]> {
   const assets: Asset[] = [];
   const folder = await writablePath(dir, 'media');
@@ -24,13 +24,16 @@ export async function projectAssets(dir: string): Promise<Asset[]> {
       if (entry.isSymbolicLink() || entry.name.startsWith('.')) continue;
       const file = join(path, entry.name);
       if (entry.isDirectory()) await walk(file);
-      else if (entry.isFile() && kind(file))
+      else if (entry.isFile() && kind(file)) {
+        const info = await stat(file);
         assets.push({
           path: relative(dir, file).split('\\').join('/'),
           name: entry.name,
           kind: kind(file)!,
-          bytes: (await stat(file)).size,
+          bytes: info.size,
+          importedAt: info.birthtimeMs || info.mtimeMs,
         });
+      }
     }
   };
   await walk(folder);
@@ -43,8 +46,8 @@ export async function projectAssets(dir: string): Promise<Asset[]> {
  * The asset at `path` as the panel lists it, or an error: the renderer can name only a file under media/ the Studio
  * already listed, and not one the film's code names, which renaming or removing would break.
  */
-async function unusedAsset(dir: string, path: unknown): Promise<Asset> {
-  const asset = (await projectAssets(dir)).find((a) => a.path === path);
+function unusedAsset(assets: Asset[], path: unknown): Asset {
+  const asset = assets.find((a) => a.path === path);
   if (!asset) throw new Error('That file is not among the project’s assets. Refresh them and try again.');
   if (asset.used) throw new Error(`The video uses ${asset.name}. Ask the assistant to stop using it first.`);
   return asset;
@@ -55,7 +58,7 @@ async function unusedAsset(dir: string, path: unknown): Promise<Asset> {
  * extension is refused. A name another file there already has is refused too.
  */
 export async function renameAsset(dir: string, path: unknown, name: unknown): Promise<Asset[]> {
-  const asset = await unusedAsset(dir, path);
+  const asset = unusedAsset(await projectAssets(dir), path);
   const old = extname(asset.name);
   let next = folderName(name);
   if (!extname(next)) next += old;
@@ -63,45 +66,44 @@ export async function renameAsset(dir: string, path: unknown, name: unknown): Pr
   if (next === asset.name) return projectAssets(dir);
   const from = await writablePath(dir, asset.path);
   const to = join(dirname(from), next);
-  const sameFile = to.toLowerCase() === from.toLowerCase();
-  if (!sameFile && (await stat(to).then(() => true, () => false))) throw new Error(`There is already a file named ${next} beside it.`);
+  const existing = await realpath(to).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'ENOENT') throw error;
+    return undefined;
+  });
+  if (existing && existing !== await realpath(from)) throw new Error(`There is already a file named ${next} beside it.`);
   await rename(from, to);
+  await movedMedia(dir, asset.path, relative(dir, to).split('\\').join('/'));
   return projectAssets(dir);
 }
 
-/** Moves an asset to the system's trash, from which the person can put it back; never deletes it outright. */
+/** Validate the complete selection before moving any file to the system trash. */
 export async function trashAsset(dir: string, path: unknown, trash: (file: string) => Promise<void>): Promise<Asset[]> {
-  const asset = await unusedAsset(dir, path);
-  await trash(await writablePath(dir, asset.path));
+  const assets = await projectAssets(dir);
+  const selection = [...new Set(Array.isArray(path) ? path : [path])].map(item => unusedAsset(assets, item));
+  for (const asset of selection) {
+    await trash(await writablePath(dir, asset.path));
+    await movedMedia(dir, asset.path);
+  }
   return projectAssets(dir);
 }
 
-/** Refuses any of `paths` the Studio does not take as an asset: not an image, a font or a sound, or not a file under 50 MB. */
-export async function checkAssetFiles(paths: string[]): Promise<void> {
+/** Validate the full selection, sharing the reference video's size, duration and decodability checks. */
+export async function checkAssetFiles(paths: string[], ffmpeg: string): Promise<void> {
   for (const path of paths) {
-    if (!kind(path)) throw new Error(`${basename(path)} is not an image, a font or a sound the Studio takes (MP3, WAV, M4A, OGG).`);
-    if (!(await stat(path)).isFile() || (await stat(path)).size > MAX_ASSET_BYTES)
-      throw new Error(`${basename(path)} must be a file smaller than 50 MB.`);
-  }
-}
-
-export async function importAssets(dir: string, paths: string[]): Promise<Asset[]> {
-  await checkAssetFiles(paths);
-  for (const path of paths) {
-    const name = basename(path);
-    const extension = extname(name);
-    const stem = basename(name, extension);
-    for (let n = 0; ; n++) {
-      const destination = await writablePath(dir, `media/${stem}${n ? `-${n + 1}` : ''}${extension}`);
-      await mkdir(dirname(destination), { recursive: true });
-      if ((await realpath(path)) === (await realpath(destination).catch(() => ''))) break;
-      try {
-        await copyFile(path, destination, constants.COPYFILE_EXCL);
-        break;
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-      }
+    const type = kind(path);
+    if (!type) throw new Error(`${basename(path)} is not a video, image, font or sound the Studio takes.`);
+    if (type === 'clip') {
+      await checkReferenceFiles(ffmpeg, [path]);
+      continue;
     }
+    const info = await stat(path);
+    if (!info.isFile() || info.size > MAX_ASSET_BYTES) throw new Error(`${basename(path)} must be a file smaller than 50 MB.`);
   }
-  return projectAssets(dir);
+}
+
+export async function importAssets(dir: string, paths: string[], ffmpeg: string): Promise<{ assets: Asset[]; taken: string[] }> {
+  await checkAssetFiles(paths, ffmpeg);
+  await writablePath(dir, 'media');
+  const taken = await importMediaFiles(dir, paths);
+  return { assets: await projectAssets(dir), taken };
 }

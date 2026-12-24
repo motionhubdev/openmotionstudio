@@ -73,7 +73,8 @@ correct becomes their house rules.
 1. On Home, the playbook's **New film** opens a conversation, not a form: a film is made by talking it through with
    the agent. The agent opens it from the playbook and the last film ("Last week was about …; what is this one
    about?"), and `## Inputs` tells it what each film has to settle; it asks only for what the person has not said, and
-   files dropped into the conversation are the film's material. What the playbook needs that is missing is a line in
+   files dropped into the conversation are references. Drop files on Assets to import project material instead.
+   What the playbook needs that is missing is a line in
    the conversation, with the way to set it up.
 2. The agent starts from the playbook's files or from an earlier film, whichever this film needs; the person may say
    which, and otherwise the agent chooses and says so. People work both ways, and neither is enforced.

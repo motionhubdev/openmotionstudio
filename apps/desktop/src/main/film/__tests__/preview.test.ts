@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { filmMayNavigate } from '../preview';
+import { filmMayNavigate, servePreview } from '../preview';
 import { SEEK_FORMAT, byteRange, filmFile, filmPolicy, MODEL_PAGE, safePreviewFile, within } from '../serve';
 
 vi.mock('electron', () => ({ app: {}, protocol: {} }));
@@ -150,6 +150,30 @@ it('reads only the part of a clip a request asks for', async () => {
     // A range it cannot answer, and no range, are answered whole.
     expect(await serve('bytes=20-')).toEqual({ body: Buffer.from('0123456789'), type: 'video/mp4' });
     expect(await serve()).toEqual({ body: Buffer.from('0123456789'), type: 'video/mp4' });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+
+it('streams only the requested bytes of a project clip under the film origin', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'oms-clip-preview-'));
+  try {
+    await mkdir(join(root, 'media'));
+    await writeFile(join(root, 'media', 'my film.MOV'), '0123456789');
+    const handle = vi.fn();
+    servePreview({ protocol: { handle } } as never, () => root, () => null);
+    const request = (path: string, range: string): Promise<Response> => handle.mock.calls[0]![1](new Request('oms-preview://' + path, { headers: { range } }));
+    const part = await request('film/project/media/my%20film.MOV', 'bytes=2-5');
+    expect(part.status).toBe(206);
+    expect(part.headers.get('content-range')).toBe('bytes 2-5/10');
+    expect(part.headers.get('content-type')).toBe('video/mp4');
+    expect(await part.text()).toBe('2345');
+    expect((await request('film/project/media/my%20film.MOV', 'bytes=30-')).status).toBe(416);
+    expect((await request('example-1/project/media/my%20film.MOV', 'bytes=1-')).status).toBe(404);
+    await mkdir(join(root, '.oms'));
+    await writeFile(join(root, '.oms', 'hidden.mp4'), 'hidden');
+    expect((await request('film/project/.oms/hidden.mp4', 'bytes=1-')).status).toBe(404);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

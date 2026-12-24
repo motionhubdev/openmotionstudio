@@ -1,0 +1,98 @@
+.asset-visual, .asset-visual-detail {
+  display: flex;
+  position: relative;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text2);
+  container-type: inline-size;
+}
+.asset-visual-detail { border-radius: var(--r-button); }
+.asset-visual { pointer-events: none; }
+.av-picture {
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  background: repeating-conic-gradient(var(--s2) 0 25%, var(--sheet) 0 50%) 0 0 / 18px 18px;
+}
+.av-picture img, :is(.asset-visual-detail, .asset-visual) video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  object-fit: contain;
+}
+.asset-visual-detail video { background: var(--stage); }
+.av-tools {
+  display: flex;
+  position: absolute;
+  bottom: 10px;
+  padding: 2px;
+  gap: 2px;
+  background: var(--sheet);
+  border-radius: var(--r-button);
+  box-shadow: var(--lift);
+}
+.av-tools .icon-button { width: 28px; height: 28px; }
+.av-sample {
+  white-space: nowrap;
+  line-height: 1.15;
+  font-size: clamp(14px, 20cqw, 52px);
+}
+.asset-visual-detail textarea.av-type {
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  resize: none;
+  border: 0;
+  padding: 16px;
+  color: var(--text);
+  background: transparent;
+  line-height: 1.25;
+  text-align: center;
+  align-content: center;
+}
+.av-type::placeholder { color: var(--text2); opacity: 1; }
+.asset-visual-detail .av-size {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  padding: 8px 14px;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.av-size input { flex: 1; min-width: 0; accent-color: var(--cobalt); }
+.av-wave {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 0;
+  flex: 1;
+  padding: 12% 8%;
+  color: var(--muted);
+}
+.asset-visual[data-compact='true'] .av-wave { padding-block: 0; }
+.asset-visual-detail .av-wave { padding: 12px 5% 6px; }
+.av-wave svg { display: block; width: 100%; height: 100%; min-height: 0; max-height: 160px; }
+.av-wave path { stroke: var(--cobalt); stroke-width: 2.4; stroke-linecap: round; }
+.av-wave path:first-child { opacity: 0.45; }
+.av-wave path + path { opacity: 1; }
+.av-loading { width: 100%; height: 2px; background: var(--line); }
+.asset-visual-detail audio { flex: none; width: calc(100% - 16px); margin-bottom: 8px; }
+.av-failed, .av-wave > span:not(.av-loading) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.av-blocked { position: absolute; top: 6px; padding: 4px; color: var(--bad); background: var(--sheet); }

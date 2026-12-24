@@ -28,9 +28,12 @@ import {
   Copy,
 } from 'lucide-react';
 import { type DragEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { carriesAsset, droppedAsset } from './assets-panel';
+import { carriesAsset, draggedAssetKind, droppedAsset } from './assets-panel';
+import { assetKind } from '../../shared/asset-kinds';
+import './asset-stage.css';
 import { type Asset, type BuildResult, MARK_NOTE, MAX_MARKS, type Mark, type MarkChange, type Reference } from '../../shared/api';
-import type { Box, FilmInfo, FromPreview, PickedElement, ToPreview } from '../../shared/preview';
+import { type AssetLocation, type Box, type FilmInfo, type FromPreview, type PickedElement, type ToPreview, mediaPath } from '../../shared/preview';
+import { soundPlace } from '../../shared/sound';
 import { type Hovered, sameHovered } from './outline';
 
 export type Tool = 'pick' | 'region' | null;
@@ -66,6 +69,7 @@ export function silence(): void {
 const NEAR = 0.25;
 
 export interface Player {
+  assetLocations: AssetLocation[];
   frame: RefObject<HTMLIFrameElement | null>;
   film: FilmInfo | null;
   t: number;
@@ -100,6 +104,8 @@ const NOTHING: Picked = { type: 'oms:picked', element: null, box: null, levels: 
 export function usePlayer(build: BuildResult | null): Player {
   const frame = useRef<HTMLIFrameElement>(null);
   const [film, setFilm] = useState<FilmInfo | null>(null);
+  const [assetLocations, setLocations] = useState<AssetLocation[]>([]);
+  const request = useRef(0);
   const [t, setT] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -120,10 +126,29 @@ export function usePlayer(build: BuildResult | null): Player {
   }), []);
 
   useEffect(() => {
+    const locations = new Map<string, AssetLocation>();
+    let observed: FilmInfo | undefined;
+    const record = (src: unknown, time: number, sound = false) => {
+      if (!observed || !Number.isFinite(time) || time < 0 || time >= observed.seconds || locations.size >= 4096) return;
+      const path = mediaPath(src, build?.mediaInputs);
+      if (!path) return;
+      const scene = observed.scenes.find(s => time >= s.start && time < s.start + s.duration)?.id;
+      const key = JSON.stringify([path, scene, sound ? time : null]);
+      if (locations.has(key)) return;
+      locations.set(key, { path, t: time, scene });
+    };
+    const publish = () => setLocations([...locations.values()].sort((a, b) => a.t - b.t));
     const onMessage = (event: MessageEvent<FromPreview>) => {
       if (event.source !== frame.current?.contentWindow) return;
       const message = event.data;
       if (message?.type === 'oms:ready') {
+        observed = message.film;
+        locations.clear();
+        for (const sound of observed.sounds) {
+          const place = typeof sound?.src === 'string' && soundPlace(sound.src);
+          if (place && sound.until > sound.at) record(`${place.root}/${place.path.split('/').map(encodeURIComponent).join('/')}`, sound.at, true);
+        }
+        publish();
         setFilm(message.film);
         setError(null);
         // a rebuilt film opens where the last one was, as loud as it was
@@ -136,6 +161,11 @@ export function usePlayer(build: BuildResult | null): Player {
           tell({ type: 'oms:seek', t: 0 });
           tell({ type: 'oms:play' });
         }
+        if (Array.isArray(message.media)) {
+          const count = locations.size;
+          for (const src of message.media.slice(0, 512)) record(src, message.t);
+          if (locations.size !== count) publish();
+        }
         setT(message.t);
         setPlaying(message.playing);
       } else if (message?.type === 'oms:error') {
@@ -143,15 +173,18 @@ export function usePlayer(build: BuildResult | null): Player {
       } else if (message?.type === 'oms:loading') {
         setLoading(Array.isArray(message.labels) ? message.labels.filter((label) => typeof label === 'string') : []);
       } else if (message?.type === 'oms:picked') {
-        picked.current?.(message);
+        if (message.request !== request.current || !picked.current) return;
+        const assetPath = mediaPath(message.media, build?.mediaInputs);
+        picked.current({ ...message, element: message.element && { ...message.element, assetPath } });
         picked.current = null;
       }
     };
     addEventListener('message', onMessage);
     return () => removeEventListener('message', onMessage);
-  }, []);
+  }, [build?.version]);
 
   useEffect(() => {
+    setLocations([]);
     setError(null);
     setLoading([]);
     setSolo(null);
@@ -169,6 +202,7 @@ export function usePlayer(build: BuildResult | null): Player {
     tell({ type: 'oms:seek', t: Math.max(0, Math.min(film?.seconds ?? 0, to)) });
   };
   return {
+    assetLocations,
     frame,
     film,
     t,
@@ -223,7 +257,7 @@ export function usePlayer(build: BuildResult | null): Player {
           done(message);
         };
         picked.current = resolve;
-        tell({ type: 'oms:pick', x, y, depth });
+        tell({ type: 'oms:pick', x, y, depth, request: ++request.current });
       }),
   };
 }
@@ -413,6 +447,10 @@ export function weightChoices(element: PickedElement, current: string): string[]
 export const elementName = (element: PickedElement) =>
   element.text ? `“${element.text.slice(0, 28)}”` : (element.path.split(' > ').pop() ?? element.path);
 
+type StageAsset = Pick<Asset, 'path' | 'name' | 'kind'> | File[];
+type AssetChoice = { asset: StageAsset; add: Mark; replace: Mark; path: string };
+const visual = (kind: Asset['kind'] | null | undefined) => kind === 'image' || kind === 'clip';
+
 export function Stage({
   player,
   build,
@@ -422,6 +460,8 @@ export function Stage({
   canApply,
   onAsk,
   onDropAsset,
+  onViewAsset,
+  onReplaceAsset,
   hidden = false,
   selected,
   hovered = null,
@@ -445,7 +485,9 @@ export function Stage({
   /** Sends the agent a request of the stage's own, such as a new size for the film. */
   onAsk(text: string): void;
   /** An asset dropped on the picture: a mark where it fell, asking for it there. */
-  onDropAsset(asset: Pick<Asset, 'path' | 'name' | 'kind'>, mark: Mark): void;
+  onDropAsset(asset: StageAsset, mark: Mark): void;
+  onViewAsset(path: string): void;
+  onReplaceAsset(path: string, mark: Mark): void;
   /** The code view is across the stage: the stage keeps its film loaded, out of sight. */
   hidden?: boolean;
   selected: Reference | null;
@@ -471,7 +513,10 @@ export function Stage({
   const [draft, setDraft] = useState<Draft | null>(null);
   const [note, setNote] = useState('');
   /** An asset is being dragged over the picture, which says it will take it. */
-  const [dropping, setDropping] = useState(false);
+  const [dropping, setDropping] = useState<{ external: boolean; target?: Box } | null>(null);
+  const [choice, setChoice] = useState<AssetChoice | null>(null);
+  const hoverPick = useRef<Promise<Picked> | null>(null);
+  const [resolving, setResolving] = useState(false);
   /** What the person is trying on the picked element, shown at once on the picture. */
   const [look, setLook] = useState<Look>({});
   const ask = useRef<HTMLDivElement>(null);
@@ -496,6 +541,10 @@ export function Stage({
 
   // A mark half made belongs to the build and the tool it was made with.
   useEffect(() => setDraft(null), [build?.version, tool]);
+  useEffect(() => {
+    setChoice(null);
+    setDropping(null);
+  }, [build?.version, hidden, tool]);
   // What is tried shows on the picture while the mark is open, and goes when it closes or another element is picked.
   useEffect(() => {
     const { text, ...styles } = draft?.element ? look : {};
@@ -531,21 +580,28 @@ export function Stage({
 
   // The box that asks sits beside the mark, measured once it is drawn.
   useLayoutEffect(() => {
-    const mark = draft && place(draft.box);
+    const anchor = choice?.add ?? draft;
+    const mark = anchor && place(anchor.box);
     if (!mark || !ask.current || !size) return setAskAt(null);
     setAskAt(askPlace(mark, ask.current.offsetWidth, ask.current.offsetHeight, size.width, size.height));
-  }, [draft, size, box?.width]);
+  }, [draft, choice, size, box?.width]);
   // Only once it is placed, since a box still hidden cannot take the cursor.
   useEffect(() => {
-    if (askAt) askField.current?.focus();
-  }, [askAt, draft]);
+    if (!askAt) return;
+    if (choice) ask.current?.querySelector<HTMLButtonElement>('.primary')?.focus({ preventScroll: true });
+    else askField.current?.focus();
+  }, [askAt, draft, choice]);
   // Esc lets the mark go wherever the cursor is; the workspace's own keys wait while the box is open.
   useEffect(() => {
-    if (!draft) return;
-    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && setDraft(null);
+    if (!draft && !choice) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setChoice(null);
+      setDraft(null);
+    };
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
-  }, [draft]);
+  }, [draft, choice]);
 
   /** A point on the stage as fractions of the frame, or null outside it. */
   function point(event: Pick<PointerEvent, 'clientX' | 'clientY'>) {
@@ -615,16 +671,72 @@ export function Stage({
   const changes = draft?.element ? changesOf(draft.element, look) : [];
   const shown = draft?.element ? { ...lookOf(draft.element), ...look } : {};
 
-  /** Where an asset falls on the picture: a box a tenth of the frame's width around it, kept inside the frame. */
-  function drop(event: DragEvent) {
-    const asset = droppedAsset(event);
-    const p = point(event);
-    if (!asset || !p || disabled || full) return;
+  const dropBlocked = disabled || full || hidden || draft || choice || resolving;
+  const replacement = (path: string) => tr('Replace {0} here, keeping its position, size and animation.', { 0: path }).slice(0, MARK_NOTE);
+  const pickedPath = draft?.element?.assetPath;
+  const highlighted = choice?.replace.box ?? dropping?.target;
+
+  function dragOver(event: DragEvent) {
+    const external = event.dataTransfer.types.includes('Files');
+    if (!external && !carriesAsset(event)) return;
     event.preventDefault();
+    const p = point(event);
+    if (!p || dropBlocked) {
+      event.dataTransfer.dropEffect = 'none';
+      setDropping(null);
+      return;
+    }
+    event.dataTransfer.dropEffect = 'copy';
+    if (player.playing) player.tell({ type: 'oms:pause' });
+    if (!dropping) setDropping({ external });
+    const files = Array.from(event.dataTransfer.items).filter(item => item.kind === 'file');
+    const canReplace = external ? files.length === 1 && /^(image|video)\//.test(files[0]!.type) : visual(draggedAssetKind(event));
+    if (!canReplace || hoverPick.current) return;
+    // Pick the visible element rather than a rectangle which another layer may cover.
+    hoverPick.current = player.pick(p.x, p.y);
+    void hoverPick.current.then(({ element, box }) => {
+      hoverPick.current = null;
+      const target = element?.assetPath && box ? box : undefined;
+      setDropping(current => current && { external, target });
+    });
+  }
+
+  async function drop(event: DragEvent) {
+    const asset = droppedAsset(event) ?? Array.from(event.dataTransfer.files);
+    if (Array.isArray(asset) && !asset.length) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setDropping(null);
+    const p = point(event);
+    if (!p || dropBlocked || !film) return;
+    if (player.playing) player.tell({ type: 'oms:pause' });
     const w = 0.1;
-    const h = film ? (w * film.width) / film.height : w;
-    const box = { x: Math.min(1 - w, Math.max(0, p.x - w / 2)), y: Math.min(1 - h, Math.max(0, p.y - h / 2)), w, h: Math.min(1, h) };
-    onDropAsset(asset, { t, box, element: null, note: tr("Put {0} here", {0: asset.name}).slice(0, MARK_NOTE) });
+    const h = Math.min(1, w * film.width / film.height);
+    const box = { x: Math.min(1 - w, Math.max(0, p.x - w / 2)), y: Math.min(1 - h, Math.max(0, p.y - h / 2)), w, h };
+    const label = Array.isArray(asset) ? asset.map(file => file.name).join(', ') : asset.name;
+    const add = { t, box, element: null, note: tr('Put {0} here', { 0: label }).slice(0, MARK_NOTE) };
+    const singleVisual = Array.isArray(asset) ? asset.length === 1 && visual(assetKind(asset[0]!.name)) : visual(asset.kind);
+    if (singleVisual) {
+      setResolving(true);
+      // The preview has one pick channel. Finish any hover pick before testing the final point.
+      if (hoverPick.current) await hoverPick.current;
+      const hit = await player.pick(p.x, p.y);
+      setResolving(false);
+      if (pickContext.current.version !== build?.version || !stage.current?.checkVisibility()) return;
+      const path = hit.element?.assetPath;
+      if (hit.box && path && (Array.isArray(asset) || asset.path !== path)) {
+        const replace = { t, box: hit.box, element: hit.element, note: replacement(path) };
+        setChoice({ asset, add, replace, path });
+        return;
+      }
+    }
+    onDropAsset(asset, add);
+  }
+
+  function choose(mark: Mark) {
+    if (!choice || full || disabled) return;
+    onDropAsset(choice.asset, mark);
+    setChoice(null);
   }
 
   function add(apply = false) {
@@ -650,19 +762,11 @@ export function Stage({
         className={`picture${dropping ? ' dropping' : ''}`}
         ref={stage}
         style={{ padding: INSET }}
-        onDragOver={(event) => {
-          if (!carriesAsset(event) || disabled || full) return;
-          event.preventDefault();
-          event.dataTransfer.dropEffect = 'copy';
-          setDropping(true);
-        }}
+        onDragOver={dragOver}
         onDragLeave={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false);
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(null);
         }}
-        onDrop={(event) => {
-          setDropping(false);
-          drop(event);
-        }}
+        onDrop={event => void drop(event)}
       >
         {/* The picture asks for the film's own shape, so the stage is no taller than its frame where there is room. */}
         <div className="fit" style={{ aspectRatio: film ? `${film.width} / ${film.height}` : '16 / 9' }} />
@@ -680,7 +784,7 @@ export function Stage({
         {film && box && (
           <div
             className={`marks${tool ? ` tool-${tool}` : ''}`}
-            onPointerDown={tool && !draft ? down : undefined}
+            onPointerDown={tool && !draft && !choice && !resolving ? down : undefined}
             onPointerMove={tool ? move : undefined}
             onPointerUp={tool ? up : undefined}
           >
@@ -740,6 +844,24 @@ export function Stage({
             )}
           </div>
         )}
+        {highlighted && <div className="asset-hit" style={place(highlighted) ?? undefined} />}
+        {dropping && <div className="asset-drop-hint" role="status">
+          {dropping.target ? tr('Drop to replace or add') : dropping.external ? tr('Import and mark this position') : tr('Mark this position for the assistant')}
+        </div>}
+        {choice && (
+          <div ref={ask} className="mark-ask asset-choice" role="dialog" aria-label={tr('Replace or add')} data-update-draft={true}
+            style={askAt ?? { left: 0, top: 0, visibility: 'hidden' }}>
+            <div className="ask-actions">
+              <strong title={choice.path}>{choice.path.split('/').pop()}</strong>
+              <span className="spacer" />
+              <button type="button" className="icon-button" aria-label={tr('Cancel')} onClick={() => setChoice(null)}><X size={14} /></button>
+            </div>
+            <div className="stage-asset-actions">
+              <button type="button" className="button primary" disabled={full || disabled} onClick={() => choose(choice.replace)}>{tr('Replace asset')}</button>
+              <button type="button" className="button" disabled={full || disabled} onClick={() => choose(choice.add)}>{tr('Add as new')}</button>
+            </div>
+          </div>
+        )}
         {draft && (
           <div
             ref={ask}
@@ -771,6 +893,16 @@ export function Stage({
               {draft.element ? `${elementName(draft.element)}${draft.element.layer ? ` · ${draft.element.layer}` : ''}` : tr("A region of the frame")} ·{' '}
               {timecode(draft.t)}
             </span>
+            {pickedPath && (
+              <div className="stage-asset-actions">
+                <button type="button" className="button" title={pickedPath} onClick={() => onViewAsset(pickedPath)}>{tr('View original')}</button>
+                <button type="button" className="button" disabled={full || disabled} onClick={() => {
+                  const text = [replacement(pickedPath), note.trim()].filter(Boolean).join('\n');
+                  onReplaceAsset(pickedPath, { t: draft.t, box: draft.box, element: draft.element, note: text.slice(0, MARK_NOTE), ...(changes.length ? { changes } : {}) });
+                  setDraft(null);
+                }}>{tr('Replace asset')}</button>
+              </div>
+            )}
             {draft.element && (
               // Tried on the picture at once; the agent makes them so in the film when they are applied.
               <div className="mark-look">
