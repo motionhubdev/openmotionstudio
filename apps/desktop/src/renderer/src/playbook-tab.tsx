@@ -3,10 +3,10 @@
 // and the film's own notes, its film.md, read-only.
 
 import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
-import { useState } from 'react';
-import type { PlaybookStatus } from '../../shared/api';
+import { useEffect, useState } from 'react';
+import type { PlaybookStatus, PlaybookTexts } from '../../shared/api';
 import { Markdown } from './markdown';
-import { needLabel } from './playbook-page';
+import { needLabel, PlaybookMd } from './playbook-page';
 import { SystemMessage, usePreferences } from './preferences';
 import { reason } from './reason';
 
@@ -29,6 +29,30 @@ export function PlaybookTab({ status, disabled, onChanged, onCover, onSaveAsOwn 
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
+  const [texts, setTexts] = useState<PlaybookTexts | null>(null);
+  const [readError, setReadError] = useState('');
+  useEffect(() => {
+    let current = true;
+    const source = status.mine ? { folder: playbook.folder } : { from: 'builtin' as const, id: playbook.id };
+    void window.studio.playbookTexts(source).then(
+      (next) => {
+        if (!current) return;
+        setTexts(next);
+        setReadError('');
+      },
+      (error) => { if (current) setReadError(reason(error)); },
+    );
+    return () => { current = false; };
+  }, [status, playbook]);
+  const updateMethod = async (write: Promise<PlaybookTexts>) => {
+    setBusy(true);
+    try {
+      setTexts(await write);
+      onChanged(await window.studio.playbookStatus());
+    } finally {
+      setBusy(false);
+    }
+  };
   const edit = async (was: string | null, now: string | null) => {
     setBusy(true);
     setProblem('');
@@ -62,6 +86,45 @@ export function PlaybookTab({ status, disabled, onChanged, onCover, onSaveAsOwn 
       </button>
     </form>
   );
+  const rules = (
+    <section>
+      <h4>{t('House rules')}</h4>
+      {!status.mine ? (
+        <p className="note">{t('Its rules go to your copy in My playbooks, made when a film first teaches it one.')}</p>
+      ) : (
+        <>
+          {status.rules.length === 0 && !adding && <p className="note">{t('No rules yet: when you correct something that holds for every film, the agent asks to make it one.')}</p>}
+          <ul className="playbook-rules">
+            {status.rules.map((rule) => (
+              <li key={rule.text} className={rule.lit ? 'lit' : undefined} data-tip={rule.lit ? t('This film added it') : undefined}>
+                {editing === rule.text ? (
+                  editor(rule.text)
+                ) : (
+                  <>
+                    <span>{ruleText(rule.text)}</span>
+                    <button className="icon-button" aria-label={t('Edit the rule')} disabled={off} onClick={() => (setEditing(rule.text), setAdding(false), setText(ruleText(rule.text)))}>
+                      <Pencil size={13} />
+                    </button>
+                    <button className="icon-button" aria-label={t('Remove the rule')} disabled={off} onClick={() => void edit(rule.text, null)}>
+                      <Trash2 size={13} />
+                    </button>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+          {adding ? (
+            editor(null)
+          ) : (
+            <button className="quiet" disabled={off} onClick={() => (setAdding(true), setEditing(null), setText(''))}>
+              <Plus size={14} />
+              {t('Add a rule')}
+            </button>
+          )}
+        </>
+      )}
+    </section>
+  );
   return (
     <div className="playbook-side">
       <header>
@@ -78,42 +141,23 @@ export function PlaybookTab({ status, disabled, onChanged, onCover, onSaveAsOwn 
       )}
 
       <section>
-        <h4>{t('House rules')}</h4>
-        {!status.mine ? (
-          <p className="note">{t('Its rules go to your copy in My playbooks, made when a film first teaches it one.')}</p>
-        ) : (
-          <>
-            {status.rules.length === 0 && !adding && <p className="note">{t('No rules yet: when you correct something that holds for every film, the agent asks to make it one.')}</p>}
-            <ul className="playbook-rules">
-              {status.rules.map((rule) => (
-                <li key={rule.text} className={rule.lit ? 'lit' : undefined} data-tip={rule.lit ? t('This film added it') : undefined}>
-                  {editing === rule.text ? (
-                    editor(rule.text)
-                  ) : (
-                    <>
-                      <span>{ruleText(rule.text)}</span>
-                      <button className="icon-button" aria-label={t('Edit the rule')} disabled={off} onClick={() => (setEditing(rule.text), setAdding(false), setText(ruleText(rule.text)))}>
-                        <Pencil size={13} />
-                      </button>
-                      <button className="icon-button" aria-label={t('Remove the rule')} disabled={off} onClick={() => void edit(rule.text, null)}>
-                        <Trash2 size={13} />
-                      </button>
-                    </>
-                  )}
-                </li>
-              ))}
-            </ul>
-            {adding ? (
-              editor(null)
-            ) : (
-              <button className="quiet" disabled={off} onClick={() => (setAdding(true), setEditing(null), setText(''))}>
-                <Plus size={14} />
-                {t('Add a rule')}
-              </button>
-            )}
-          </>
+        <h4>{t('Method')}</h4>
+        {readError ? (
+          <p className="callout" role="alert"><SystemMessage text={readError} error /></p>
+        ) : texts && (
+          <PlaybookMd
+            key={playbook.id}
+            texts={texts}
+            rules={rules}
+            inLibrary={status.mine}
+            disabled={off}
+            onWrite={(heading, body) => updateMethod(window.studio.writePlaybookMdChapter(playbook.folder, heading, body))}
+            onDecide={(lesson, decision) => updateMethod(window.studio.decideLesson(playbook.folder, lesson, decision))}
+          />
         )}
       </section>
+
+      {texts && !texts.chapters.some(chapter => chapter.heading === 'House rules') && rules}
 
       {status.needs.length > 0 && (
         <section>
@@ -126,13 +170,6 @@ export function PlaybookTab({ status, disabled, onChanged, onCover, onSaveAsOwn 
               </li>
             ))}
           </ul>
-        </section>
-      )}
-
-      {status.lessons > 0 && (
-        <section>
-          <h4>{t('Lessons')}</h4>
-          <p className="note">{t('{0} lessons wait for you on the playbook’s page on Home.', { 0: status.lessons })}</p>
         </section>
       )}
 

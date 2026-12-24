@@ -1,6 +1,6 @@
 # Playbook files
 
-> **Status:** Current · **Updated:** 2026-12-23
+> **Status:** Current · **Updated:** 2026-12-24
 
 How playbooks are built ([ADR 0047](../adr/0047-a-template-keeps-its-makers-method-and-the-persons-lessons.md),
 [ADR 0048](../adr/0048-templates-travel-as-omt-from-openmotion-studios-catalog.md),
@@ -139,8 +139,8 @@ playbook is not here; `name` is the playbook's when the project was made from it
   first…**, a panel of the name, summary, each chapter folded to its first words and drawn as Markdown, Edit turning
   one into a field, needs and files, its Save held at its foot. Either saves through `savePlaybookDraft(id, draft,
   stay)`, which checks it all again in `savePlaybook`, marks the card saved and keeps the conversation. *Save as a
-  playbook* (the export menu, and the Playbook workspace for a maker’s playbook) and the offer after a film of no playbook's
-  first export send *Make this film a playbook.* at once, or put it in the composer while the agent cannot take it.
+  playbook* in the project menu, drafting from the Playbook workspace and accepting the one-time offer in the
+  assistant or after export all send *Make this film a playbook.* or put it in the composer while the agent is busy.
 - `savePlaybook(dir, { name, summary, markdown, needs, keep, leave }, library, stay)` writes the playbook under a hidden
   name and renames it into place, so a refusal leaves nothing; gives it a new UUID; changes no file of the film's but
   `.oms/playbook.json`, which then names the new playbook, unless `stay` keeps a film of another playbook with it. A
@@ -161,8 +161,9 @@ playbook is not here; `name` is the playbook's when the project was made from it
 
 ## What an agent is given (`film/film.ts`, `workspace.ts`)
 
-`playbookSection`, built when a session's instructions are first built and kept for the session, so an edit never
-restarts Claude Code: "# The playbook" with its name and version; within 6 KB (`playbookMdShare`), its title and
+`playbookSection` is built when a session starts. If the film first links a playbook or switches to another ID,
+the next message carries the new section and refreshes the available tools and earlier films without restarting
+the conversation. The section contains: "# The playbook" with its name and version; within 6 KB (`playbookMdShare`), its title and
 chapters but Lessons, in its order, each whole where it fits in what is left and otherwise by its headings, so a long
 Craft leaves the House rules after it whole; how to work from it (settle Inputs in conversation, `start_from_film`,
 judge each correction and make a standing one a rule with `add_rule`, ask before acting against a House rule,
@@ -208,15 +209,15 @@ The tools (`agent/tools.ts`, offered to the built-in agent only for a film of a 
 
 ## The editor's Playbook tab (`playbook-tab.tsx`)
 
-For a film made from a playbook, **Tools → Playbook** opens the Playbook workspace beside the assistant
-(`workspace`'s `filmPlaybookTab`): the playbook's name and version; its House rules, each the person can edit or
+Without a link, **Tools → Playbook** opens a draft request that needs a working preview. With a link, Playbook
+stays second after Video editor; its tooltip identifies the book and version. `playbookTexts` feeds the same
+`PlaybookMd` as Home, with `writePlaybookMdChapter` and `decideLesson` available for a copy in My playbooks.
+`workspace`'s `filmPlaybookTab` supplies the name and version; House rules, each the person can edit or
 remove and a new one they can add (`editPlaybookRule`, through `changePlaybook`; a rule changed since the tab read it is
-refused, not overwritten), a rule the person answered **This film only** for in this conversation marked as kept for
-this film; its needs, each met or missing here; how many lessons it has; the library's earlier films of it, by name
-and what each settled (no window opens one read-only); and this film's `film.md`. **Use this film's cover for the
-playbook** and **Save as a playbook of my own** are its actions. Tools and the open tab flag a change to the playbook
-(its version and `updated`) since the person last opened the tab in this window; it is read again when the window
-comes back into focus.
+refused, not overwritten), with this film's contributions highlighted; needs and their status; earlier films by name
+and what each settled; and this film's `film.md`. The tab also offers cover replacement and, for a maker's playbook,
+**Save as a playbook of my own**. The change indicator compares the version, `updated`, latest history note and rules
+with the last visit. The editor checks again on focus and at turn end.
 
 ## `.omp`
 

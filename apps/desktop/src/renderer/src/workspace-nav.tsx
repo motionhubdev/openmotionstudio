@@ -10,6 +10,8 @@ const icons = { edit: Film, assets: Images, motions: Sparkles, voice: Mic, brows
 interface Props {
   active: Workspace;
   tabs: Workspace[];
+  fixed: Workspace[];
+  playbook?: string;
   available: Workspace[];
   activity: Partial<Record<Workspace, string>>;
   recording: boolean;
@@ -27,7 +29,7 @@ export function useWorkspaceLabels(): Record<Workspace, string> {
   };
 }
 
-export function WorkspaceNav({ active, tabs, available, activity, recording, failed, pending, onOpen, onClose }: Props) {
+export function WorkspaceNav({ active, fixed, playbook, tabs, available, activity, recording, failed, pending, onOpen, onClose }: Props) {
   const { t } = usePreferences();
   const labels = useWorkspaceLabels();
   const root = useRef<HTMLElement>(null);
@@ -35,12 +37,12 @@ export function WorkspaceNav({ active, tabs, available, activity, recording, fai
   const trigger = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState<'tools' | Workspace | null>(null);
   const open = menu !== null;
-  const closable = tabs.filter(id => id !== 'edit');
+  const closable = tabs.filter(id => !fixed.includes(id));
   const context = menu && menu !== 'tools' ? menu : null;
   const others = closable.filter(id => id !== context);
   const modeButton = (id: Workspace) => root.current?.querySelector<HTMLButtonElement>(`[data-workspace="${id}"] .wn-open`);
   const [overflow, setOverflow] = useState<Workspace[]>([]);
-  const priority = (id: Workspace) => id === active ? 0 : id === 'edit' ? 1 : id === pending ? 2
+  const priority = (id: Workspace) => id === active ? 0 : fixed.includes(id) ? 1 : id === pending ? 2
     : recording && id === 'browser' ? 3 : activity[id] ? 4 : 5;
   const order = [...tabs].sort((a, b) => priority(a) - priority(b)).join(' ');
   const keys = tabs.join(' ');
@@ -158,11 +160,11 @@ export function WorkspaceNav({ active, tabs, available, activity, recording, fai
   function close(ids: Workspace[], keep?: Workspace) {
     setMenu(null);
     const next = ids.includes(active) ? keep ?? 'edit' : active;
-    for (const id of ids) if (id !== 'edit') onClose(id);
+    for (const id of ids) onClose(id);
     if (next !== active && next !== 'edit') onOpen(next);
     requestAnimationFrame(() => modeButton(next)?.focus());
   }
-  const choices = [...new Set([...overflow, ...available.filter((id) => id !== 'edit')])];
+  const choices = [...new Set([...overflow, ...available.filter(id => !fixed.includes(id))])];
   const alert = choices.find(id => (!tabs.includes(id) || overflow.includes(id)) && state(id));
   return (
     <nav ref={root} className="workspace-nav" aria-label={t('Workspace')} onKeyDown={keyboard}
@@ -171,7 +173,7 @@ export function WorkspaceNav({ active, tabs, available, activity, recording, fai
         <div className="wn-slider" ref={slider} aria-hidden="true" />
         {tabs.map((id) => {
           const Icon = icons[id];
-          const message = status(id);
+          const message = id === 'playbook' && playbook ? [playbook, status(id)].filter(Boolean).join(' · ') : status(id);
           return (
             <div key={id} className="wn-tab" data-workspace={id} data-state={state(id)} aria-hidden={id !== active && overflow.includes(id) || undefined}>
               <button type="button" className="wn-open" aria-current={active === id ? 'page' : undefined}
@@ -202,7 +204,7 @@ export function WorkspaceNav({ active, tabs, available, activity, recording, fai
                 }}
                 onMouseDown={event => { if (event.button === 1) event.preventDefault(); }}
                 onAuxClick={event => {
-                  if (event.button !== 1 || id === 'edit') return;
+                  if (event.button !== 1 || fixed.includes(id)) return;
                   event.preventDefault();
                   close([id]);
                 }}
@@ -214,7 +216,7 @@ export function WorkspaceNav({ active, tabs, available, activity, recording, fai
                 }}>
                 <Icon size={15} />{state(id) && <i />}
                 <span>{labels[id]}</span>
-                {message && <small>{message}</small>}
+                {message && id !== 'playbook' && <small>{message}</small>}
               </button>
             </div>
           );
@@ -234,9 +236,9 @@ export function WorkspaceNav({ active, tabs, available, activity, recording, fai
                 <div className="wn-row" role="none" key={id}>
                   <button type="button" role="menuitem" tabIndex={-1} data-state={state(id)} onClick={() => show(id)}>
                     <Icon size={15} />{labels[id]}
-                    {state(id) && <i />}<small>{status(id)}</small>
+                    {state(id) && <i />}<small>{id === 'playbook' && playbook || status(id)}</small>
                   </button>
-                  {tabs.includes(id) && (
+                  {closable.includes(id) && (
                     <button type="button" role="menuitem" tabIndex={-1} className="wn-close"
                       aria-label={t('Close {0}', { 0: labels[id] })} data-tip={t('Close {0}', { 0: labels[id] })}
                       onClick={() => close([id])}><X size={14} /></button>
@@ -251,7 +253,7 @@ export function WorkspaceNav({ active, tabs, available, activity, recording, fai
       </div>
       {context && (
         <div className="wn-menu wn-context" role="menu" aria-label={labels[context]}>
-          {context !== 'edit' && <>
+          {closable.includes(context) && <>
             <button type="button" role="menuitem" tabIndex={-1} onClick={() => close([context])}>{t('Close workspace')}</button>
             <button type="button" role="menuitem" tabIndex={-1} disabled={!others.length}
               onClick={() => close(others, context)}>{t('Close other workspaces')}</button>

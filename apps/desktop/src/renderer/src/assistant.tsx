@@ -971,6 +971,7 @@ interface Props {
   /** What the composer held when this assistant was drawn: a switch of agent draws it again, and the words stay. */
   draft: ComposerDraft;
   linkedPlaybook: boolean;
+  playbookOffer?: { create(): void; dismiss(): void };
   /** Keep the command source alongside the words when switching agents. */
   onDraft(draft: ComposerDraft): void;
   /** The film's title now (film.md's first heading), so a divider that changed it offers Change back while it holds. */
@@ -1072,6 +1073,7 @@ export function Assistant({
   onBriefTaken,
   draft: kept,
   linkedPlaybook,
+  playbookOffer,
   onDraft,
   title,
   folder,
@@ -2098,6 +2100,16 @@ export function Assistant({
             </div>
           );
         })}
+        {playbookOffer && !working && (
+          <div className="book-offer" role="status">
+            <strong><BookOpen size={15} />{tr('Make more films like this one')}</strong>
+            <p className="note">{tr('The assistant will draft a playbook with your method and starting files. Review it before saving.')}</p>
+            <div>
+              <button type="button" className="quiet" onClick={playbookOffer.dismiss}>{tr('Not now')}</button>
+              <button type="button" className="button" disabled={disabled} onClick={playbookOffer.create}>{tr('Draft a playbook')}</button>
+            </div>
+          </div>
+        )}
         {working && (
           <div className="agent-progress" role="status">
             {livePlan && <PlanCard plan={livePlan} live />}

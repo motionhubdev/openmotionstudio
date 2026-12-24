@@ -1,6 +1,6 @@
 # Playbooks
 
-> **Status:** Plan · **Updated:** 2026-12-23
+> **Status:** Plan · **Updated:** 2026-12-24
 
 How a person who makes the same kind of film again and again works with the Studio: what a playbook is, how the first
 film becomes one, and how every film after it is made. How it is built is [the technical plan](../tech/playbooks.md).
@@ -32,8 +32,8 @@ moment it is agreed, not carried back at the end. Its form changes only through 
 A playbook is not designed before the first film; it is drawn from one the person liked.
 
 **From nothing, the usual way.** The person describes the film on Home and corrects the agent's work until they like
-it. When they export it, the Studio offers once: *Make another like this later? Save it as a playbook, and next time
-give only the new content.*
+it. After a successful turn that verifies the film, the assistant offers to draft a playbook. If the person exports
+first, the Studio offers then instead. Dismissing either offer stops both; the person can still ask at any time.
 
 **From Discover.** The person picks a playbook and uses it. The agent opens the conversation about this film, and asks
 once for the person's own logo, type and colours. The first film is mostly making the playbook theirs: what they
@@ -41,9 +41,9 @@ correct becomes their house rules.
 
 ### A film becomes a playbook
 
-- **Four ways in:** the offer at the first export (for a film made from no playbook), **Save as a playbook** in the
-  project's menu, saying so to the agent ("make this a weekly series"), and choosing one or more films in Home's
-  library.
+- **Starting a draft:** accept the one-time offer, choose **Tools → Playbook** for an unlinked film with a working
+  preview, choose **Save as a playbook** in the project menu or ask the agent ("make this a weekly series").
+  Starting from several films in Home's library is planned.
 - **The agent drafts it, in the conversation.** It reads `film.tsx` and the media, the film's conversation and every
   correction in it, and writes the brief, the structure, **what each film settles** (`## Inputs`: this film's
   headlines, figures and pictures, against the layout, brand and timing that stay), the corrections as **house rules**
@@ -106,7 +106,7 @@ each film?").
 
 | | Now ([playbook files](../tech/playbook-files.md)) | Planned |
 |---|---|---|
-| A playbook is born | picked first, or saved by hand with an empty method | offered at the first export, drafted by the agent from the film and the conversation |
+| A playbook is born | picked first, or saved by hand with an empty method | offered once after verification or export, drafted by the agent from the film and the conversation |
 | What a film is given | only the prose of Brief and Craft | a `## Inputs` chapter the agent settles in conversation |
 | Where a film starts | the template's `files/` | the playbook's files or an earlier film |
 | What the agent sees | the project's copy of the handbook and an inventory | the playbook as it is now, the inventory, and the earlier films |
@@ -122,17 +122,16 @@ page cannot reach every later film unseen.
 
 ## In the editor
 
-The film's window keeps one way in to its playbook and asks in the conversation; it gets no second mode.
-
-- **Tools → Playbook** opens a workspace beside the assistant. Its indicator means the playbook changed since the
-  person last looked, not that something waits to be carried back.
-- **The Playbook workspace** shows what this film has settled (read-only), the
-  house rules (editable, those added in this film lit, **Add a rule**), the needs and which are met, the earlier films
-  (each opened read-only), and the lessons waiting, kept small.
+- **Playbook** stays second after Video editor when linked, including after a draft is saved. Hover for its name
+  and version. Its indicator means the playbook changed since the person last looked, not that a decision is due.
+  Without a link, **Tools → Playbook** opens the drafting option instead.
+- **The Playbook workspace** shares Home's method reader, chapter editor and lesson decisions. It also shows this
+  film's notes (read-only), editable house rules with this film's contributions highlighted, needs and which are met,
+  and earlier films by name and what they settled.
 - **In the conversation:** the opening from the playbook and the last film, the missing needs as a line, *Every film
   from now on?*, a rule's conflict, and a proposed change as its lines; all of them cards of the assistant.
 - **Export** shows the agent's findings separately from the person's selection of items to fix. After export, the
-  Studio offers to save a playbook (a film from none) or to take this film's form (a film that changed it).
+  Studio offers a draft if not already offered or drafted, or to take a linked film's form if it changed.
 - **The project's menu:** *Save as a playbook*, a new one from this film.
 - Gone: the turn-end offer to carry lessons back, and carrying the handbook back as a new version.
 

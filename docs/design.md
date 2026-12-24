@@ -1,6 +1,6 @@
 # Design
 
-> **Status:** Current · **Updated:** 2026-12-23
+> **Status:** Current · **Updated:** 2026-12-24
 
 The Studio's visual system: its identity, colour, type, shape, icons, the workspace's layout, and the rules components follow.
 
@@ -126,8 +126,9 @@ A top bar over a grid of panels (`project-view.tsx`):
   right-click or hold for 500 ms on touch to close one, others or all. Sliding cancels the hold. Tools sits outside the switch with separate close buttons for
   open modes and a Close all action. Video editor always stays open and reports preview updates
   and failures. **Tools** opens Asset library, Motions, Voice (for a film with lines or a voice), Browser, Code and
-  Playbook (for a linked film). Each replaces the area beside the assistant. When space runs out, Tools lists overflow
-  tabs first; the current workspace and Video editor keep their places.
+  Playbook (to draft one for an unlinked film). Linking a playbook pins it second after Video editor without switching
+  modes. Its tooltip names the playbook and version. Close actions leave both pinned tabs open. Each workspace replaces
+  the area beside the assistant. When space runs out, the current and pinned tabs take priority; Tools lists overflow first.
 - **Agent activity** can surface a temporary tab without selecting it: browsing or recording with elapsed time,
   searching for or adding a motion, or generating narration with line progress. Visiting a tab keeps it open.
   Closing it hides that activity, not the job. A request to participate is marked **Waiting for you**.
@@ -311,9 +312,10 @@ shortcuts) and the content.
   film's cover to take, while the stage plays that film), Versions and Files (each with its size, then what each film
   brings itself and what the playbook needs). A built-in playbook shows Method and Files; a catalog playbook not yet
   downloaded shows its poster and no tabs.
-- **In the editor**, Tools → Playbook shows the linked playbook, its rules and what the film has settled. A marker
-  on the menu entry and open tab means the playbook changed since the last visit. The owner can use this film's cover;
-  for another maker's playbook, choose **Save as a playbook of my own**. A film from no playbook saves one from Export.
+- **In the editor**, Playbook shares Home's method reader, chapter editor and lesson decisions alongside the rules
+  and film notes. A dot marks changes since the last visit. The owner can use this film's cover; for another maker's
+  playbook, choose **Save as a playbook of my own**. An unlinked film gets one invitation to draft a playbook,
+  in the assistant after a successful turn that verifies the film or after export, whichever comes first.
 - **Playbook cards** show the playbook's cover (`cover.jpg` in its folder, a frame of its film) without a play badge and play nothing; its
   page plays the film itself from its source, never a recording, so it is what a new film starts from. Using a built-in
   or catalog playbook copies it into a fresh workspace project; repeated names get numeric suffixes. A playbook's film

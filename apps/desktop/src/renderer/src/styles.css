@@ -1186,10 +1186,11 @@ input[type='radio'] {
 
 /* Keep the playbook readable even when it occupies the entire workspace. */
 .playbook-side {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 18px;
-  width: min(100%, 760px);
+  width: min(100%, 960px);
   margin-inline: auto;
   min-height: 0;
   overflow-y: auto;
@@ -11389,4 +11390,25 @@ label[data-invalid]::after {
   .story-layout { display: flex; flex-direction: column; overflow: auto; }
   .story-reader, .story-layout aside { overflow: visible; }
   .story-layout aside { border-left: none; border-top: 1px solid var(--line); }
+}
+
+.book-start, .book-offer {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+}
+.book-start { margin: auto; max-width: 380px; justify-items: center; text-align: center; }
+.book-start h3, .book-start p, .book-offer p { margin: 0; }
+.book-offer { border: 1px solid var(--line); border-radius: 12px; }
+.book-offer strong, .book-offer > div { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.book-offer > div { justify-content: flex-end; }
+.playbook-side .playbook-method {
+  grid-template-columns: minmax(140px, 22%) minmax(0, 1fr);
+  gap: 18px;
+}
+.playbook-side .markdown ul { list-style: revert; }
+@container (max-width: 620px) {
+  .playbook-side .playbook-method { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .playbook-side .playbook-chapters { position: static; display: flex; flex-wrap: wrap; }
+  .playbook-side .playbook-tab-head { flex-wrap: wrap; }
 }

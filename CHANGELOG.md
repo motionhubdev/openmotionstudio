@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-24 — Keep the film’s playbook beside Video editor
+
+- **What:** A linked playbook stays in the second tab. Hover to see its name and version, or open it to read the method, edit chapters and review lessons without leaving the project. For a film without a playbook, choose Tools → Playbook or accept a one-time offer after verification or export. Review the draft before saving. The assistant follows the newly linked playbook on the next turn.
+- **Why:** Keep the method close while making a film, without asking people to plan a series before they have a working example.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** [Playbooks in the editor](docs/prd/playbooks.md#in-the-editor), [Workspace design](docs/design.md#the-workspace)
+
 ## 2026-12-23 — Switch workspace modes with a sliding highlight
 
 - **What:** Open workspaces share a sliding highlight. Left-click to switch, middle-click to close, or right-click to close one, others or all. On touchscreens, hold for half a second to open the same menu; sliding cancels the gesture. The grid icon opens Tools, with individual close buttons and Close all. Video editor stays open.

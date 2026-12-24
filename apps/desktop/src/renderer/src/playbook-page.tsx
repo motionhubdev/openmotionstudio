@@ -223,7 +223,8 @@ const changedChapter = (chapter: PlaybookMdChapter) => chapter.previous !== unde
  * The playbook: its chapters on the left, a dot on each changed since the playbook's last version, and the one chosen on
  * the right, written in place, or its changes line by line; under Lessons, each lesson to promote or dismiss.
  */
-function PlaybookMd({ texts, inLibrary, disabled, onWrite, onDecide }: {
+export function PlaybookMd({ texts, rules, inLibrary, disabled, onWrite, onDecide }: {
+  rules?: React.ReactNode;
   texts: PlaybookTexts;
   /** It is one of My playbooks, whose playbook the person writes. */
   inLibrary: boolean;
@@ -240,6 +241,7 @@ function PlaybookMd({ texts, inLibrary, disabled, onWrite, onDecide }: {
   const fresh = texts.lessons.filter((lesson) => lesson.status === 'new').length;
   const chapter = texts.chapters.find((each) => each.heading === chosen);
   const label = (heading: string) => (CHAPTERS[heading] ? t(CHAPTERS[heading]) : heading);
+  const showRules = rules && chapter?.heading === 'House rules' && !chapter.text.replace(/<!--[\s\S]*?-->/g, '').split('\n').some(line => line.trim() && !/^\s*[-*]\s+\S/.test(line));
   const ruleChapters = texts.chapters.map((each) => each.heading);
   const choose = (heading: string) => {
     setChosen(heading);
@@ -298,7 +300,7 @@ function PlaybookMd({ texts, inLibrary, disabled, onWrite, onDecide }: {
                     {comparing ? t('Hide changes') : t('Show changes')}
                   </button>
                 )}
-                {inLibrary && !editing && (
+                {inLibrary && !editing && !showRules && (
                   <button className="quiet" disabled={disabled} onClick={() => (setEditing(true), setComparing(false))}>
                     <Pencil size={14} />
                     {t('Edit')}
@@ -326,7 +328,7 @@ function PlaybookMd({ texts, inLibrary, disabled, onWrite, onDecide }: {
                 }}
                 onCancel={() => setEditing(false)}
               />
-            ) : chapter.text.replace(/<!--[\s\S]*?-->/g, '').trim() ? (
+            ) : showRules ? rules : chapter.text.replace(/<!--[\s\S]*?-->/g, '').trim() ? (
               <div className="playbook-markdown">
                 <Markdown source={chapter.text} />
               </div>

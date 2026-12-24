@@ -1666,7 +1666,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
    * The playbook's section of the agent's instructions (film.ts playbookSection): read from the playbook's folder when
    * the session's instructions are first built, and kept for the session.
    */
-  type PlaybookTold = { version: number; files: string; md: string };
+  type PlaybookTold = { id: string; version: number; files: string; md: string };
 
   async function playbookFor(state: NonNullable<typeof open>): Promise<string> {
     if (state.playbook) return state.playbook.section;
@@ -1676,6 +1676,11 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       logFailure('playbook.read', error, { projectPath: dir });
       return null;
     });
+    state.playbook = await sessionPlaybook(dir, found);
+    return state.playbook.section;
+  }
+
+  async function sessionPlaybook(dir: string, found: Awaited<ReturnType<typeof filmPlaybook>>) {
     let given: PlaybookForAgent | null = null;
     let films: EarlierFilm[] = [];
     if (found && !found.folder) given = { name: found.origin.name ?? found.origin.id, missing: true };
@@ -1697,17 +1702,17 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         inventory: await seriesInventory(dir).catch(() => ''),
       };
     }
-    state.playbook = {
+    return {
       section: playbookSection(given),
       given: !!found?.folder,
       films,
       told: found?.folder ? await playbookTold(found) : null,
     };
-    return state.playbook.section;
   }
 
   /** A playbook as an agent was last told it: its version, its files and its PLAYBOOK.md. */
-  const playbookTold = async (found: { folder: string; playbook: { version: number }; md: string }): Promise<PlaybookTold> => ({
+  const playbookTold = async (found: { folder: string; playbook: { id: string; version: number }; md: string }): Promise<PlaybookTold> => ({
+    id: found.playbook.id,
     version: found.playbook.version,
     files: await filesStamp(found.folder),
     md: found.md,
@@ -1718,14 +1723,21 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
    * message: empty when nothing did, or before the session has read it.
    */
   async function playbookTurnChanges(state: NonNullable<typeof open>): Promise<string> {
-    const told = state.playbook?.told;
-    if (!told) return '';
-    delete state.playbook!.telling;
+    if (!state.playbook) return '';
+    const { told } = state.playbook;
+    delete state.playbook.telling;
     const found = await filmPlaybook(state.project.path).catch((error) => {
       logFailure('playbook.read', error, { projectPath: state.project.path });
       return null;
     });
     if (!found?.folder) return '';
+    // A saved draft can link a first or different book mid-conversation. Existing external sessions need its full
+    // instructions in the message, not just the chapter differences. Commit the new identity only on success.
+    if (!told || told.id !== found.playbook.id) {
+      const next = await sessionPlaybook(state.project.path, found);
+      state.playbook = { ...next, told, telling: next.told! };
+      return next.section;
+    }
     const now = await playbookTold(found);
     if (now.version === told.version && now.files === told.files && now.md === told.md) return '';
     state.playbook!.telling = now;

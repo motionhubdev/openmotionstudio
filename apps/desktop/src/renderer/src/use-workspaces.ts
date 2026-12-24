@@ -4,7 +4,7 @@ import type { Workspace } from './workspace-nav';
 import { useWorkspaceActivity } from './use-workspace-activity';
 
 /** Only a person's visit pins a live tool. Closing it hides the activity, never the job. */
-export function useWorkspaces(available: Workspace[], locate: (request: WorkspaceRequest) => void, blocked: boolean) {
+export function useWorkspaces(available: Workspace[], locate: (request: WorkspaceRequest) => void, blocked: boolean, playbook?: string) {
   const { activity, recording } = useWorkspaceActivity();
   const [following, setFollowing] = useState(false);
   const [current, setCurrent] = useState<Workspace>('edit');
@@ -33,7 +33,8 @@ export function useWorkspaces(available: Workspace[], locate: (request: Workspac
   }, []);
   const safe = () => !blocked && !dragging.current && !document.querySelector('.voice-view[data-recording], dialog[open], [role=dialog], [role=menu], .menu, .studio-settings, .project-drop, input:focus, textarea:focus, [contenteditable=true]:focus');
   const pending = requests.find(r => r.participation && available.includes(r.workspace))?.workspace ?? null;
-  const tabs = [...new Set([...pinned, ...live.filter(id => !hidden.includes(id)), ...requests.map(r => r.workspace), active])].filter(id => available.includes(id));
+  const fixed: Workspace[] = playbook ? ['edit', 'playbook'] : ['edit'];
+  const tabs = [...new Set([...fixed, ...pinned, ...live.filter(id => !hidden.includes(id)), ...requests.map(r => r.workspace), active])].filter(id => available.includes(id));
 
   function follow(enabled: boolean) {
     setFollowing(enabled);
@@ -58,7 +59,7 @@ export function useWorkspaces(available: Workspace[], locate: (request: Workspac
     setRequests(items => items.filter(r => r.workspace !== id));
   }
   function close(id: Workspace) {
-    if (id === 'edit') return;
+    if (fixed.includes(id)) return;
     if (id === active) { follow(false); setCurrent('edit'); }
     pin(ids => ids.filter(key => key !== id));
     if (live.includes(id)) hide(ids => [...ids, id]);
@@ -84,5 +85,5 @@ export function useWorkspaces(available: Workspace[], locate: (request: Workspac
   useEffect(() => {
     if (current !== active) setCurrent(active);
   }, [current, active]);
-  return { active, pinned, tabs, available, activity, recording, pending, onOpen: open, onClose: close, following, follow, request };
+  return { active, fixed, playbook, pinned, tabs, available, activity, recording, pending, onOpen: open, onClose: close, following, follow, request };
 }

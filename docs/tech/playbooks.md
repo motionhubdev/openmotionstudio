@@ -1,6 +1,6 @@
 # Playbooks: the technical plan
 
-> **Status:** Plan · **Updated:** 2026-12-23
+> **Status:** Plan · **Updated:** 2026-12-24
 
 How the [playbooks plan](../prd/playbooks.md) is built on today's playbook files ([playbook files](playbook-files.md), slice 1's rename of templates): what changes on
 disk, in the main process, for the agent, in the windows, in `oms` and on openmotion.studio, in what order, and what
@@ -157,12 +157,10 @@ a path: the playbook lives outside the project, where no agent's own file tools 
 `film/film.ts` replaces `seriesSection`. For a project whose `.oms/playbook.json` names a playbook in the library:
 
 - `PLAYBOOK.md` **read from the playbook's folder when the agent's session starts**, shared within 6 KB by
-  `handbookShare` as today, its chapter order Brief, Inputs, Structure, Craft, Checklist, House rules; the rest by
-  its headings, read with `read_playbook`. This part stays the same for the whole session: it is in Claude Code's skill,
-  whose change restarts Claude Code, and in every agent's cached prompt.
-- **Each turn, what changed since**: when the playbook's `version` or `updated` moved after the session's snapshot, the
-  turn's message carries the chapters that changed, whole (a rule another film added yesterday holds today), and the
-  session's snapshot moves on. A rule is never missed, and nothing restarts.
+  `playbookMdShare` in chapter order, with headings for chapters that do not fit. Use `read_playbook` for the rest.
+- **Each turn, what changed since**: a first link or a different playbook ID sends a fresh `playbookSection` in
+  the next message without restarting the conversation. For the same ID, the message carries changed chapters whole
+  and notes changes to starting files. The snapshot advances only after a successful turn.
 - Lessons are the person's notes, not instructions: a lesson is given to no agent until the person promotes it into a
   chapter, so what one film's agent read on a web page cannot reach every later film unseen.
 - What the playbook needs, each `met` or `missing` on this computer.
@@ -219,11 +217,13 @@ part of the plan for the least: a chapter is edited by hand on the page, and a f
   name, the last film's `settled`, what `## Inputs` asks each film to settle (as sentences, not fields), and each
   missing need with its way to set it up. The person answers in their own words or drops files; the agent takes it
   from there.
-- **Tools → Playbook** opens the linked playbook beside the assistant. A change to `version` or `updated` since the
-  last visit is marked in Tools and on the open tab.
-- **The Playbook workspace** (`playbook-tab.tsx`): this film's `film.md` (read-only), House rules (those
-  added since the film's start version lit; edit, remove, **Add a rule**, each through `changePlaybook`), needs and
-  their state, earlier films by name and what they settled, lessons waiting. Opening a film from Home uses the
+- **Tools → Playbook** lets an unlinked film with a working preview request a draft. The assistant offers one after
+  a successful turn that verifies the film. Showing the offer, showing the export offer or receiving a draft sets
+  the same per-project `oms.playbook-offered` record, so neither offer repeats.
+- **The Playbook workspace** (`playbook-tab.tsx`) is pinned second once linked. Its tooltip gives the name and
+  version; a dot marks changes since the last visit. It shares Home's `PlaybookMd` for chapters and lesson decisions,
+  and shows this film's `film.md` (read-only), editable House rules with this film's contributions highlighted,
+  needs and their state, and earlier films by name and what they settled. Opening a film from Home uses the
   project's own editor, not a second read-only view.
 - **The cards** in the conversation: `add_rule` and `propose_change` approvals, Undo notices, and the conflict question,
   which is `ask_person`.

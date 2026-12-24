@@ -321,7 +321,7 @@ interface Props {
 }
 
 export function ProjectView({ onGlobalSettings, task, project, providers, onProviders, onSettings, onVoiceSettings, settingsRevision, onChange, onHome }: Props) {
-  const { t, t: tr } = usePreferences();
+  const { t, t: tr, chinese } = usePreferences();
   const [build, setBuild] = useState<BuildResult | null>(null);
   const [review, setReview] = useState<FilmReview | null>(null);
   const [importing, setImporting] = useState(false);
@@ -357,7 +357,7 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
   const [menu, setMenu] = useState(false);
   /** The playbook the project was made from, as it is now; undefined until read, null for none. */
   const [series, setSeries] = useState<Awaited<ReturnType<typeof window.studio.playbookStatus>> | undefined>(undefined);
-  const readSeries = () => window.studio.playbookStatus().then(setSeries, () => setSeries(null));
+  const readSeries = () => window.studio.playbookStatus().then(setSeries, error => setToast({ text: reason(error), error: true }));
   useEffect(() => void readSeries(), [project.path]);
   // Another window, or Home, may change the playbook: it is read again whenever this window comes to the front.
   useEffect(() => {
@@ -386,7 +386,8 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
   const available: Workspace[] = ['edit', 'assets', 'motions'];
   if (player.film && (player.film.voice || player.film.scenes.some(scene => scene.lines.length))) available.push('voice');
   available.push('browser', 'code');
-  if (series) available.push('playbook');
+  if (series !== undefined) available.push('playbook');
+  const bookLabel = series ? `${(chinese && series.playbook.name_zh) || series.playbook.name} · v${series.playbook.version}` : undefined;
   const spaces = useWorkspaces(available, ({ workspace, target }) => {
     if (!available.includes(workspace)) return setToast({ text: 'This tool is unavailable for this film.', error: true });
     if (!target) return;
@@ -399,7 +400,7 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
       if (scene) seek(scene.start);
       else setToast({ text: tr('Scene not found: {0}', {0: target}), error: true });
     }
-  }, importing || player.playing || shortcuts || menu || progress !== null);
+  }, importing || player.playing || shortcuts || menu || progress !== null, bookLabel);
   const closeCentre = () => spaces.onOpen('edit');
   const expanded = spaces.active === 'assets';
   const inBook = spaces.active === 'playbook';
@@ -656,9 +657,13 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
     }
   }
 
+  const verified = useRef(false);
   useEffect(() => {
     setBuild(null);
-    const stop = window.studio.onBuild(setBuild);
+    const stop = window.studio.onBuild(next => {
+      verified.current = next.ok && next.verification === 'verified';
+      setBuild(next);
+    });
     void window.studio.lastBuild().then((last) => last && setBuild((b) => b ?? last));
     return stop;
   }, [project.path, project.film]);
@@ -843,6 +848,24 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
 
   /** Where the offer to save a film of no playbook as one is kept as made: once seen, it is not made again. */
   const offeredKey = `oms.playbook-offered:${project.path}`;
+  const [suggestBook, setSuggestBook] = useState(false);
+  useEffect(() => window.studio.onAgentEvent(event => {
+    if (event.type === 'playbook-draft-saved') void readSeries();
+    if (event.type === 'playbook-draft') {
+      localStorage.setItem(offeredKey, '1');
+      setSuggestBook(false);
+    }
+    if (event.type !== 'end') return;
+    if (verified.current && !event.notice && !event.unsaved?.length && !localStorage.getItem(offeredKey)) setSuggestBook(true);
+    verified.current = false;
+  }), [offeredKey]);
+  const showOffer = suggestBook && series === null && build?.ok && build.verification === 'verified' && !busy && layout.assistant;
+  useEffect(() => {
+    if (showOffer) localStorage.setItem(offeredKey, '1');
+  }, [showOffer, offeredKey]);
+  useEffect(() => {
+    if (busy || series) setSuggestBook(false);
+  }, [busy, series]);
 
   /** What a film just exported may become: a playbook, once, for a film of none; its playbook's form, where it differs. */
   async function exportOffer(): Promise<Pick<ToastMessage, 'offer'>> {
@@ -854,6 +877,7 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
 
   /** Asks the agent to draft a playbook from this film, at once, or in the composer while it cannot take a message. */
   function makePlaybook() {
+    setSuggestBook(false);
     localStorage.setItem(offeredKey, '1');
     setMenu(false);
     setToast(null);
@@ -1160,6 +1184,7 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
                 briefRefs.current = [];
               }}
               linkedPlaybook={!!series}
+              playbookOffer={showOffer ? { create: makePlaybook, dismiss: () => setSuggestBook(false) } : undefined}
               draft={draft.current}
               onDraft={(text) => {
                 draft.current = text;
@@ -1383,6 +1408,13 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
                   onCover={() => void seriesAction(() => window.studio.coverPlaybook(), "Updated the playbook “{0}”")}
                   onSaveAsOwn={makePlaybook}
                 />
+              ) : inBook ? (
+                <div className="book-start">
+                  <h3>{tr('Make more films like this one')}</h3>
+                  <p className="note">{tr('The assistant will draft a playbook with your method and starting files. Review it before saving.')}</p>
+                  <button type="button" className="button primary" disabled={busy || progress !== null || !build?.ok} onClick={makePlaybook}>{tr('Draft a playbook')}</button>
+                  {!build?.ok && <p className="note">{tr('A working preview is needed first.')}</p>}
+                </div>
               ) : expanded ? null : side === 'review' ? (
                 <ReviewPanel
                   review={review}
