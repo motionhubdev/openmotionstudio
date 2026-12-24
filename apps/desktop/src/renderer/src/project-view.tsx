@@ -92,7 +92,6 @@ const SHORTCUTS: [group: string, keys: string[], what: string][] = [
   ['Playing', ['↑', '↓'], 'The previous or the next scene'],
   ['Playing', ['Home', 'End'], 'The start or the end'],
   ['Pointing', ['C'], 'Pick an element, then mark a region, then put the tool down'],
-  ['Pointing', ['G'], 'Show or hide the safe-area guides'],
   ['Pointing', ['R'], 'Show or hide references'],
   ['Pointing', ['Esc'], 'Let a mark go, then put the tool down, then clear the selection'],
   ['Timeline', ['+', '−'], 'Zoom in or out (Ctrl and the wheel, about the pointer)'],
@@ -450,8 +449,6 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
   const [selected, setSelected] = useState<Reference | null>(null);
   /** The layer under the pointer in the outline or on the timeline, shown in both and on the picture. */
   const [hovered, setHovered] = useState<Hovered>(null);
-  /** Whether the stage shows the safe-area guides. */
-  const [guides, setGuides] = useState(false);
   /** The project's reference files, and whether the stage shows the one shown beside the film (reference-view.tsx). */
   const [references, setReferences] = useState<ReferenceList | null>(null);
   const [referenceOn, setReferenceOn] = useState(false);
@@ -785,8 +782,6 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
         showTools(!showSide);
       } else if (event.key === '\\') {
         setLayout({ folded: !layout.folded });
-      } else if (event.key === 'g' || event.key === 'G') {
-        setGuides((shown) => !shown);
       } else if ((event.key === 'r' || event.key === 'R') && shown) {
         setReferenceOn((on) => !on);
       } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
@@ -1391,8 +1386,6 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
             selected={selected}
             hovered={hovered}
             working={busy}
-            guides={guides}
-            onGuides={() => setGuides(!guides)}
             onReference={shown ? () => setReferenceOn(!referenceOn) : undefined}
             reference={
               referenceOn && references && shown ? (

@@ -164,7 +164,7 @@ A top bar over a grid of panels (`project-view.tsx`):
 - The **stage** is the film's height where there is room: its picture takes the film's shape with 16 px of ink around
   the frame, and its foot is the controls (previous frame, play, next frame, the time, loop, and sound on or off for a
   film with sounds; then Pick, Region and
-  Guides, and Reference for a project with a reference file, as one labelled group, the film's size and rate, and full
+  and Reference for a project with a reference file, as one labelled group, the film's size and rate, and full
   screen). Reference (R) splits the stage: the reference on the left, the film on the right, a hairline between, each
   contained in its half. The reference's head is its name (with more than one, a select of them, each with its length),
   its own time, its sound off or on (muted until turned on) and an × that moves it to the trash; under its picture,
@@ -200,7 +200,7 @@ A top bar over a grid of panels (`project-view.tsx`):
   decibel scale through its volume and fades; overlapping sounds on rows of their own, named once; a file that will
   not read dashed in `--bad`; a click seeks to it), a Lines row for a film that says anything (each line a sheet band
   while it is said, its words in it; the one being said inked, a selected one cobalt; a click selects it and seeks),
-  a dashed span for each layer (selected, solid cobalt on a cobalt
+  a Layers group with names inside dashed spans on 26 px rows, each span taking the first free row in start order (selected, solid cobalt on a cobalt
   tint; changed by the last turn, a green ring on a green tint) and the playhead through them. The check's issues are small triangles on the ruler
   (`--bad` for an error, muted for a warning), and the moment under the pointer is an ink label on it
   with its scene. Ctrl and the wheel zoom about the pointer (1× to 32×); a playhead out of view is a chip at the edge
@@ -218,11 +218,10 @@ A top bar over a grid of panels (`project-view.tsx`):
   that its ink stays apart from the dark ground.
 - Keys, grouped in one table (`SHORTCUTS` in `project-view.tsx`) that ? lists in a dialog: Space or K plays, ← → step
   a frame (Shift, a second), ↑ ↓ go to the previous or next scene, Home and End to the start and end; C cycles Pick,
-  Region and off, G shows the safe-area guides, Esc lets a mark go, then puts the tool down, then clears the selection;
+  Region and off, Esc lets a mark go, then puts the tool down, then clears the selection;
   + − zoom the timeline and Shift+Z fits it; [ and ] show or hide the assistant and the project tools, `\` folds the
   timeline, F focuses the film. No key acts while the person types or a dialog is open.
-- The safe-area guides are two dashed frames over the picture, action at 90% and titles at 80%. A layer played alone
-  is said in a dark pill over the stage's top, with a way back to every layer.
+- A layer played alone is identified in a dark pill over the stage's top, with a way back to every layer.
 - A control's tip is its `data-tip`, with its key in `data-key`: one layer over everything (`tooltip.tsx`) shows it
   after a short rest, below the control or above where there is no room. Native `title` is kept for text that is cut
   short (a path, a mark's moment).

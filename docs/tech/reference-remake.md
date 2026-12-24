@@ -30,7 +30,7 @@ reference: its build refuses the Studio's folder and unauthorized video copies, 
    is shown. When /video-recreate starts it proposes `motions/<name>/MOTION.md` and `shots.md`, lists the shots
    and asks the person (`ask_person`) to confirm them before it touches `film.tsx`; later messages with the reference
    study the moment asked and change the film directly.
-4. **Compare.** The stage foot's **Reference** (key `R`), beside Pick, Region and Guides, appears once the project has
+4. **Compare.** The stage foot's **Reference** (key `R`), beside Pick and Region, appears once the project has
    a reference. On, the stage splits: the reference on the left, the film on the right. The reference's head is its
    name (a select when there are several), its own time, its sound (muted until turned on) and × to move it to the
    trash; under its picture, the reference's second at the film's start, written on Enter or when the field is left.
