@@ -5400,6 +5400,7 @@ kbd {
   container-type: inline-size;
 }
 .code-head { grid-area: 1 / 1 / 2 / -1; }
+.code-head .spacer { margin-left: auto; }
 .code-workspace > :is(.side, .code-view) {
   grid-row: 2;
   border: 0;

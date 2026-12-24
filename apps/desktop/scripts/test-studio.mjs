@@ -294,6 +294,7 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
       const title = head.querySelector('.workspace-title').getBoundingClientRect();
       return Math.abs(box.height - 52) < 1 && Math.abs(title.left - box.left - 14) < 1 && Math.abs(title.top + title.height / 2 - box.top - 26) <= 1 &&
         Math.abs(box.width - panel.clientWidth) < 1 && head.scrollWidth <= head.clientWidth &&
+        Math.abs(box.right - head.lastElementChild.getBoundingClientRect().right - 14) < 1 &&
         ['.side','.code-view'].every(sel => Math.abs(panel.querySelector(sel).getBoundingClientRect().top - box.bottom) < 0.01);
     }).toString()+')()'),'Code uses the full tool header above both panes');
     const blocked = await js(editor,'('+(()=> [...document.querySelectorAll('.wn-open[aria-current], [data-workspace=edit] .wn-open, .wn-tools, .export > button')].filter(el=>{
