@@ -179,9 +179,9 @@ export function WorkspaceNav({ active, tabs, available, activity, recording, fai
       </div>
       <div className="wn-anchor">
         <button ref={trigger} type="button" className="wn-tools" aria-haspopup="menu" aria-expanded={menu === 'tools'}
-          aria-label={t('Tools')} data-tip={alert ? `${labels[alert]} · ${status(alert) ?? ''}` : undefined}
+          aria-label={t('Tools')} data-tip={alert ? `${labels[alert]} · ${status(alert) ?? ''}` : t('Tools')}
           data-state={alert && state(alert)} onClick={() => setMenu(menu === 'tools' ? null : 'tools')}>
-          <LayoutGrid size={15} /><span>{t('Tools')}</span>{alert && <i />}
+          <LayoutGrid size={15} />{alert && <i />}
         </button>
         {menu === 'tools' && (
           <div className="wn-menu" role="menu" aria-label={t('Tools')}>

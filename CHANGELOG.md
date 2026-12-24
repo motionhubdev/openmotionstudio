@@ -5,7 +5,7 @@ Every key change to OpenMotionStudio, newest first, by date. What counts as key 
 
 ## 2026-12-23 — Switch workspace modes with a sliding highlight
 
-- **What:** Open workspaces share a sliding highlight. Left-click to switch, middle-click to close, or right-click to close one, others or all. Tools also offers close buttons and Close all. Video editor stays open.
+- **What:** Open workspaces share a sliding highlight. Left-click to switch, middle-click to close, or right-click to close one, others or all. The grid icon opens Tools, with individual close buttons and Close all. Video editor stays open.
 - **Why:** Switching modes cannot accidentally close a workspace.
 - **Breaking:** None
 - **Upgrade:** Nothing

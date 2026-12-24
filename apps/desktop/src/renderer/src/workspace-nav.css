@@ -129,7 +129,7 @@
 
 @container (max-width: 480px) {
   .workspace-nav .wn-open { padding-inline: 9px; }
-  .wn-tools span, .wn-open small { display: none; }
+  .wn-open small { display: none; }
   .wn-tab[data-workspace=edit]:not(:has([aria-current])) span { display: none; }
 }
 
