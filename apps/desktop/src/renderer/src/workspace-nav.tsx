@@ -98,6 +98,24 @@ export function WorkspaceNav({ active, tabs, available, activity, recording, fai
     popup.querySelector<HTMLButtonElement>('[role=menuitem]:not(:disabled)')?.focus();
   }, [menu, keys, overflow]);
 
+  const press = useRef<{ pointer: number; x: number; y: number; timer: number } | null>(null);
+  const suppressTap = useRef(false);
+  function endPress() {
+    if (press.current) window.clearTimeout(press.current.timer);
+    press.current = null;
+  }
+  function cancelPress() {
+    if (press.current) suppressTap.current = true;
+    endPress();
+  }
+  useEffect(() => {
+    window.addEventListener('blur', cancelPress);
+    return () => {
+      window.removeEventListener('blur', cancelPress);
+      endPress();
+    };
+  }, []);
+
   function keyboard(event: KeyboardEvent<HTMLElement>) {
     const { key } = event;
     if (key === ' ' || open) event.stopPropagation();
@@ -158,7 +176,30 @@ export function WorkspaceNav({ active, tabs, available, activity, recording, fai
             <div key={id} className="wn-tab" data-workspace={id} data-state={state(id)} aria-hidden={id !== active && overflow.includes(id) || undefined}>
               <button type="button" className="wn-open" aria-current={active === id ? 'page' : undefined}
                 aria-label={labels[id]} aria-description={message}
-                data-tip={message ? `${labels[id]} · ${message}` : labels[id]} onClick={() => show(id)}
+                data-tip={message ? `${labels[id]} · ${message}` : labels[id]}
+                onPointerDown={event => {
+                  if (!event.isPrimary) return cancelPress();
+                  endPress();
+                  suppressTap.current = false;
+                  if (event.pointerType !== 'touch' || !closable.length) return;
+                  // Keep the release from moving focus out of the newly opened menu.
+                  event.preventDefault();
+                  const timer = window.setTimeout(() => {
+                    suppressTap.current = true;
+                    press.current = null;
+                    setMenu(id);
+                  }, 500);
+                  press.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY, timer };
+                }}
+                onPointerMove={event => {
+                  const hold = press.current;
+                  if (hold?.pointer === event.pointerId && Math.hypot(event.clientX - hold.x, event.clientY - hold.y) > 10) cancelPress();
+                }}
+                onPointerCancel={cancelPress} onPointerUp={endPress} onLostPointerCapture={endPress}
+                onClick={event => {
+                  if (event.detail && suppressTap.current) return;
+                  show(id);
+                }}
                 onMouseDown={event => { if (event.button === 1) event.preventDefault(); }}
                 onAuxClick={event => {
                   if (event.button !== 1 || id === 'edit') return;
@@ -167,6 +208,8 @@ export function WorkspaceNav({ active, tabs, available, activity, recording, fai
                 }}
                 onContextMenu={event => {
                   event.preventDefault();
+                  // A native touch context menu must not bypass movement cancellation.
+                  if ((event.nativeEvent as PointerEvent).pointerType === 'touch') return;
                   if (closable.length) setMenu(id);
                 }}>
                 <Icon size={15} />{state(id) && <i />}

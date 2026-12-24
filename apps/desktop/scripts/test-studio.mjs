@@ -318,15 +318,45 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   await workspace('edit');
   await shot(editor,'workspace-modes');
   assert(!await has(editor,'.wn-track .wn-close'), 'mode switch must contain no close controls');
-  const modeMouse = (id, type, button) => js(editor,'('+((id,type,button)=>{
-    document.querySelector('[data-workspace='+id+'] .wn-open').dispatchEvent(new MouseEvent(type,{button,bubbles:true,cancelable:true}));
-  }).toString()+')('+JSON.stringify(id)+','+JSON.stringify(type)+','+button+')');
-  await modeMouse('edit','auxclick',1);
+  // Drive Chromium input rather than synthesizing the events the gesture should produce.
+  editor.debugger.attach('1.3');
+  const dispatchInput = (method, params) => editor.debugger.sendCommand(method, params);
+  const modePoint = id => js(editor,'('+((id)=>{
+    const r = document.querySelector('[data-workspace='+id+'] .wn-open').getBoundingClientRect();
+    return {x: Math.round(r.left+r.width/2), y: Math.round(r.top+r.height/2)};
+  }).toString()+')('+JSON.stringify(id)+')');
+  async function modeMouse(id,button) {
+    const pos = await modePoint(id);
+    for (const type of ['mousePressed','mouseReleased']) await dispatchInput('Input.dispatchMouseEvent',{type,button,...pos,clickCount:1});
+  }
+  await modeMouse('edit','middle');
   await workspace('edit');
-  await modeMouse('playbook','auxclick',1);
+  await modeMouse('playbook','middle');
   await until(()=>js(editor,'!document.querySelector("[data-workspace=playbook]")'),'middle click closes only its target');
-  await click(editor,'[data-workspace=assets] .wn-open');
-  await modeMouse('code','contextmenu',2);
+  await dispatchInput('Emulation.setTouchEmulationEnabled',{enabled:true});
+  const touch = (type,...touchPoints) => dispatchInput('Input.dispatchTouchEvent',{type,touchPoints});
+  const codePoint = await modePoint('code');
+  await touch('touchStart',codePoint);
+  await touch('touchMove',{...codePoint,x:codePoint.x+24});
+  await new Promise(resolve=>setTimeout(resolve,650));
+  await touch('touchEnd');
+  await workspace('edit');
+  assert(!await has(editor,'.wn-context'),'sliding cancels a hold');
+  await touch('touchStart',codePoint);
+  await new Promise(resolve=>setTimeout(resolve,650));
+  await touch('touchEnd');
+  await new Promise(resolve=>setTimeout(resolve,350));
+  assert(await has(editor,'.wn-context'),'release keeps the touch menu open');
+  await workspace('edit');
+  await touch('touchStart',await modePoint('assets'));
+  await touch('touchEnd');
+  await workspace('assets');
+  assert(!await has(editor,'.wn-context'),'a tap switches and dismisses the menu');
+  await dispatchInput('Emulation.setTouchEmulationEnabled',{enabled:false});
+  await modeMouse('code','right');
+  editor.debugger.detach();
+  await until(()=>has(editor,'.wn-context'),'right click opens the menu');
+  pass('touch hold, slide cancellation, tap, middle and right click');
   await workspace('assets');
   await shot(editor,'workspace-context');
   await button(editor,'关闭其他工作区','.wn-context ');

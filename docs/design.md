@@ -123,7 +123,7 @@ A top bar over a grid of panels (`project-view.tsx`):
   directly to the relevant setup page.
 - **Workspace tabs** form a segmented mode switch between the project and export controls. A single highlight
   slides to the active mode (instantly with reduced motion). A primary click only switches. Middle-click closes a mode;
-  right-click offers Close, Close others and Close all. Tools sits outside the switch with separate close buttons for
+  right-click or hold for 500 ms on touch to close one, others or all. Sliding cancels the hold. Tools sits outside the switch with separate close buttons for
   open modes and a Close all action. Video editor always stays open and reports preview updates
   and failures. **Tools** opens Asset library, Motions, Voice (for a film with lines or a voice), Browser, Code and
   Playbook (for a linked film). Each replaces the area beside the assistant. When space runs out, Tools lists overflow
