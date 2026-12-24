@@ -117,6 +117,15 @@ it('keeps projects, build events and cleanup with the window that opened them', 
   expect(second.state.previewSource()).toBe(b);
 });
 
+it('rejects unknown paths and unrelated library films without replacing the editor preview', async () => {
+  const { state } = workspace();
+  await state.open(projectAt(a));
+  await expect(call(state, CHANNELS.playbookExample, { folder: 'weekly' }, join(a, 'unlisted'))).rejects.toThrow('not in your library');
+  await expect(call(state, CHANNELS.playbookExample, { folder: 'weekly' }, b)).rejects.toThrow('not made from this playbook');
+  expect(state.exampleSource()).toBeNull();
+  expect(state.previewSource()).toBe(a);
+});
+
 it('focuses a project already open elsewhere, and releases it when that window closes', async () => {
   const first = workspace(); const second = workspace();
   await first.state.open(projectAt(a));

@@ -79,6 +79,7 @@ import { DraftCard } from './playbook-draft';
 import { TaskRing } from './task-ring';
 import { useWorkspaceLabels } from './workspace-nav';
 import './assistant-head.css';
+import './composer-quotes.css';
 
 /** How much of the agent's thinking the progress row holds: its newest characters, the rest let go. */
 const THOUGHT_KEPT = 1200;
@@ -1019,6 +1020,8 @@ export interface AssistantHandle {
   prefill(text: string): void;
   /** Sends words of the workspace's own now if the agent can take them, else puts them in the composer to send later. */
   ask(text: string): void;
+  quotePlaybook(heading: string, text: string): void;
+  updatePlaybook(): void;
 }
 
 /** The composer grows with its text to about eight lines. */
@@ -1131,7 +1134,8 @@ export function Assistant({
   const [entry, setEntry] = useState(kept);
   const [returnedEntry, setReturnedEntry] = useState<ComposerDraft>();
   const draft = entry.text;
-  const setDraft = (text: string) => setEntry({ text });
+  const quotes = entry.quotes;
+  const setDraft = (text: string) => setEntry({ text, quotes });
   const builtins = BUILTIN_COMMANDS.filter(c => !c.requiresPlaybook || linkedPlaybook);
   const [commands, setCommands] = useState<SkillCommand[] | null>(null);
   const [taskSkill, setTaskSkill] = useState<TaskCommand>();
@@ -1210,7 +1214,7 @@ export function Assistant({
     }
     const rest = typed?.id === mention.query && mention.start === 0 ? typed.body
       : body.slice(0, mention.start) + body.slice(mention.start + 1 + mention.query.length);
-    if ('task' in chosen) setEntry({ text: '/' + chosen.skill + ' ' + rest, task: chosen.task });
+    if ('task' in chosen) setEntry({ quotes, text: '/' + chosen.skill + ' ' + rest, task: chosen.task });
     else {
       setEntry({ ...entry, text: prefix + rest });
       if ('ref' in chosen) onReference(chosen.ref);
@@ -1424,7 +1428,7 @@ export function Assistant({
 
   // The brief waits in the composer, where the person sees it, and goes by itself once the agent and the film are ready.
   useEffect(() => {
-    if (brief) setEntry(current => current.text ? current : { text: brief, literal: true });
+    if (brief) setEntry(current => current.text ? current : { ...current, text: brief, literal: true });
   }, [brief]);
   useEffect(() => {
     if (brief && ready && !disabled && !working && version > 0) void sendText(brief, [], refs);
@@ -1434,9 +1438,9 @@ export function Assistant({
   const canSteer = queue.canSteer && !compressing && !entry.task && !typed?.task && !tray &&
     chips.length === heldSkills.length && chips.every((name, i) => name === heldSkills[i]);
   const sendMode = mode === 'steer' && !canSteer ? 'queue' : mode;
-  const latest = useRef({ draft, version, tray });
-  useLayoutEffect(() => { latest.current = { draft, version, tray }; }, [draft, version, tray]);
-  const hasMessage = !!(draft.trim() || tray);
+  const latest = useRef({ draft, version, tray, quotes });
+  useLayoutEffect(() => { latest.current = { draft, version, tray, quotes }; }, [draft, version, tray, quotes]);
+  const hasMessage = !!(draft.trim() || tray || quotes?.length);
   useEffect(() => { if (!hasMessage) setMode('queue'); }, [hasMessage]);
   const canSubmit = ready && !disabled && !submitting && !editingQueue && hasMessage;
 
@@ -1454,9 +1458,10 @@ export function Assistant({
       return;
     }
     if (problem || (typed && !library.skills) || ((typed || entry.task) && !commands)) return;
-    const original = typed?.task ? { task: typed.task, text: `/${typed.id} ${typed.body}` } : entry;
+    const original = typed?.task ? { task: typed.task, text: `/${typed.id} ${typed.body}`, quotes } : entry;
     const task = original.task;
-    const text = draft.trim();
+    const excerpts = quotes?.map(({ heading, text }) => `${tr('Playbook excerpt: {0}', { 0: heading })}\n${text.replace(/^/gm, '> ')}`) ?? [];
+    const text = excerpts.length ? [original.text.trim(), ...excerpts].filter(Boolean).join('\n\n') : original.text;
     setMention(null);
     if (!canSubmit) return;
     if (!working && (!queue.items.length || pendingAsk || retry)) {
@@ -1464,11 +1469,11 @@ export function Assistant({
       return;
     }
     const action = !working ? 'queue' : interrupt ? 'interrupt' : sendMode;
-    const message: MessageDraft = { ...original, marks, refs: sending, version, skills: chips };
+    const message: MessageDraft = { text, task, literal: entry.literal, marks, refs: sending, version, skills: chips };
     setSubmitting(true);
     try {
-      if (action === 'steer' && await window.studio.steerAgent(text)) {
-        showSteered(text);
+      if (action === 'steer' && await window.studio.steerAgent(text.trim())) {
+        showSteered(text.trim());
       } else {
         if (action === 'interrupt') interrupting.current = true;
         await window.studio.changeQueue({ type: action === 'interrupt' ? 'interrupt' : 'add', message });
@@ -1495,9 +1500,11 @@ export function Assistant({
     interrupting.current = false;
     startTurn({ text, marks: sent, refs: refsSent, version, skills: sentChips, task: skill });
     onSent(sent, refsSent);
-    if (original || brief) setEntry(current => current === entry && current.text.trim() === text ? { text: '' } : current);
+    if (original || (brief && draft.trim() === text)) {
+      setEntry(current => current !== entry ? current : original ? { text: '' } : { text: '', quotes });
+    }
     const giveBack = () => {
-      if (interrupting.current || activeId.current || latest.current.draft || latest.current.tray) return;
+      if (interrupting.current || activeId.current || latest.current.draft || latest.current.tray || latest.current.quotes?.length) return;
       setTaskSkill(undefined);
       const returned = original ?? (skill ? { text: `/${commandId(skill.key)} ${text}`, task: skill } : { text, literal: true });
       setReturnedEntry(returned);
@@ -1553,12 +1560,26 @@ export function Assistant({
   useImperativeHandle(ref, () => ({
     send: (text: string) => void sendText(text, [], []),
     checklist: async (text: string, review: boolean) => !!(await sendText(text, [], [], review ? builtinTask('review') : undefined, [])),
+    quotePlaybook: (heading, text) => {
+      if (!text.trim()) return;
+      if (asking && pendingAsk) setAnsweringOwn(pendingAsk.tool.id);
+      setEntry(current => current.quotes?.some(q => q.heading === heading && q.text === text) ? current
+        : { ...current, quotes: [...(current.quotes ?? []), { heading, text }] });
+      setMention(null);
+      requestAnimationFrame(() => composer.current?.focus());
+    },
+    updatePlaybook: () => {
+      if (!linkedPlaybook) return notice(noPlaybook);
+      if (!ready) return notice(tr('Connect an assistant before updating the playbook.'));
+      if (working || disabled || submitting || pendingAsk || queue.items.length) return notice(tr('Finish the current conversation task before updating the playbook.'));
+      void sendText(tr('Compare this film with its playbook. Propose reusable improvements for my review. Keep film-specific content out and leave this film unchanged.'), [], [], builtinTask('playbook-update'), []);
+    },
     submit: () => void send(),
     prefill,
     ask: (text: string) => (working || !ready || disabled ? prefill(text) : void sendText(text, [], [])),
   }));
 
-  const offered = suggestion && !draft && !working && !disabled ? suggestion : '';
+  const offered = suggestion && !draft && !quotes?.length && !working && !disabled ? suggestion : '';
 
   function onKey(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (mention && !event.nativeEvent.isComposing) {
@@ -1659,7 +1680,7 @@ export function Assistant({
       const { text } = await window.studio.undoTurn(checkpoint);
       setItems((await window.studio.conversation()).items);
       // The message comes back to the composer, to change and send again.
-      setEntry(current => current.text ? current : { text });
+      setEntry(current => current.text || current.quotes?.length ? current : { text });
       composer.current?.focus();
       onUndone();
     } catch (e) {
@@ -2267,7 +2288,7 @@ export function Assistant({
           working={working} heldSkills={heldSkills} onSteered={showSteered} onInterrupt={value => { interrupting.current = value; }}
           canResume={ready && !disabled && !pendingAsk && !submitting}
           agent={agents?.harnesses.find(h => h.kind === current)?.name ?? tr('Built-in agent')}
-          takeBack={draft || tray || submitting ? undefined : item => {
+          takeBack={draft || quotes?.length || tray || submitting ? undefined : item => {
             setEntry({ text: item.text, task: item.task, literal: item.literal });
             setChips(item.skills);
             const staleFrame = item.staleFrame || version !== item.version;
@@ -2310,7 +2331,7 @@ export function Assistant({
         </div>
       )}
       <form
-        data-update-draft={!!(draft || submitting || addingFiles || refs.length || marks.length)}
+        data-update-draft={!!(draft || quotes?.length || submitting || addingFiles || refs.length || marks.length)}
         className={`composer${dropping ? ' dropping' : ''}`}
         onSubmit={send}
         hidden={asking}
@@ -2331,8 +2352,25 @@ export function Assistant({
           onDropAsset(assetReference(asset));
         }}
       >
+        {!!quotes?.length && (
+          <ul className="composer-quotes" aria-label={tr('Playbook excerpts')}>
+            {quotes.map((quote, i) => (
+              <li key={i}>
+                <BookOpen size={14} />
+                <details>
+                  <summary>{quote.heading}</summary>
+                  <p>{quote.text}</p>
+                </details>
+                <button type="button" className="icon-button" aria-label={tr('Remove excerpt from {0}', { 0: quote.heading })} onClick={() => {
+                  setEntry(current => ({ ...current, quotes: current.quotes?.filter(q => q !== quote) }));
+                  composer.current?.focus();
+                }}><X size={13} /></button>
+              </li>
+            ))}
+          </ul>
+        )}
         {taskId && <button type="button" className="command-chip" onClick={() => {
-          setEntry({ text: body, literal: body.startsWith('/') });
+          setEntry({ quotes, text: body, literal: body.startsWith('/') });
           composer.current?.focus();
         }} aria-label={tr('Remove command {0}', { 0: taskId })}>/{taskId} <X size={12} /></button>}
         {problem && <p role="status" className="note">{problem}</p>}
@@ -2375,9 +2413,9 @@ export function Assistant({
             const parsed = typedCommand(value, literal);
             if (parsed?.task === 'ambiguous') next = { start: 0, query: parsed.id, sign: '/' };
             if (commands && library.skills && parsed?.complete && parsed.task && parsed.task !== 'ambiguous' && !needsPlaybook(parsed.id)) {
-              setEntry({ text: `/${parsed.id} ${parsed.body}`, task: parsed.task });
+              setEntry({ quotes, text: `/${parsed.id} ${parsed.body}`, task: parsed.task });
               next = mentionAt(parsed.body, Math.max(0, e.target.selectionStart - parsed.id.length - 2));
-            } else setEntry({ text: prefix + value, task: entry.task, literal });
+            } else setEntry({ quotes, text: prefix + value, task: entry.task, literal });
             setMention(next);
             setPickAt(parsed?.task === 'ambiguous' ? -1 : 0);
           }}

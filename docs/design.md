@@ -306,18 +306,25 @@ shortcuts) and the content.
   Share…, and for one of My playbooks, Use this frame as the cover and Choose a cover picture… under them. Below, a
   segmented switch of tabs: Method (its chapters in a list on the left, a yellow dot (`--changed`) on each changed
   since the playbook's last version, the chosen one set as text on the right with Show changes, its lines removed on
-  a red wash and added on a green one, and Edit; Lessons a card per lesson, a dot on those added or decided since, the newest first, its state and whether the agent is given it
-  tagged, and 提升为规则 and 忽略 under each new one), Films (each its cover, name, the version it started from, with Carry back…, Use its cover and
-  Open; carrying back opens a cobalt-edged panel above the list naming what it writes, the changed files to tick and the
-  film's cover to take, while the stage plays that film), Versions and Files (each with its size, then what each film
+  a red wash and added on a green one, and Edit; Lessons newest first, with a change dot, status and actions to promote
+  or ignore a new lesson), Films (cover, name, starting version, Set as the example, Use its cover and Open),
+  Versions and Files (each with its size, then what each film
   brings itself and what the playbook needs). A built-in playbook shows Method and Files; a catalog playbook not yet
   downloaded shows its poster and no tabs.
-- **In the editor**, Playbook shares Home's method reader, chapter editor and lesson decisions alongside the rules
-  and film notes. A dot marks changes since the last visit. The owner can use this film's cover; for another maker's
-  playbook, choose **Save as a playbook of my own**. An unlinked film gets one invitation to draft a playbook,
-  in the assistant after a successful turn that verifies the film or after export, whichever comes first.
+- **In the editor**, Playbook takes the workspace beside the assistant, replacing the picture rather than adding a
+  side panel. A dot marks changes since the last visit. The header names the playbook and version once, with **Update
+  the playbook** for an assistant review and a menu for the example, cover, sharing and saving a new playbook.
+  An unlinked film gets one invitation to draft a playbook after verification or export, whichever comes first.
+  - **Overview** pairs a paused example with its actual playback details, summary and a way into the method. Show
+    preparation, rules, earlier films and film notes only where present. Missing setup links to Settings.
+  - **Production method** scrolls as one document. The active chapter follows the scroll; the chapter list becomes a
+    selector in a narrow workspace. Editing and comparison belong to each chapter. Quoting a chapter or selection
+    adds a removable, expandable excerpt to the composer. The checklist shows findings, not editable checkboxes.
+  - **Lessons** counts pending decisions in the navigation. Its filters separate pending, adopted and ignored lessons;
+    a film name is shown only where recorded. **Related films** uses covers to open a preview, separate from opening a
+    project. **Version history** groups changes by version and compares chapters inline before a restore.
 - **Playbook cards** show the playbook's cover (`cover.jpg` in its folder, a frame of its film) without a play badge and play nothing; its
-  page plays the film itself from its source, never a recording, so it is what a new film starts from. Using a built-in
+  page plays an example from source, never a recording. A film selected as the example need not be the starting files. Using a built-in
   or catalog playbook copies it into a fresh workspace project; repeated names get numeric suffixes. A playbook's film
   words are the film's and are not translated.
 - **The first run**, with nothing in the library, is three steps (appearance, where films are saved, and a creative

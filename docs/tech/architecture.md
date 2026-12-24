@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-23
+> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-24
 
 The components of the Studio and what each owns, the film, the agent and its providers, what is expensive to change, and the order of work.
 
@@ -236,9 +236,9 @@ type and a data story with its source on screen, both with effects made by `oms 
 word-lit captions, a film timed to the beats of a `<Sound>`, and two to reuse as they are: a top-five countdown and an
 event announcement, each drawn from one table of content at the top of its `film.tsx`. The explainer ships its
 narration's clips in `voice/`, which the preview core reads from the project as it reads any narration, so it speaks
-with no voice provider set up; its `<Film voice>` is `recording:template`, a take no provider speaks over. A playbook's
-page plays its example, a whole film made from it or its own source, on Home's `oms-preview:` scheme, built where the
-playbook is never written ([ADR 0049](../adr/0049-a-templates-example-is-its-own-film.md),
+with no voice provider set up; its `<Film voice>` is `recording:template`, a take no provider speaks over. Home and the
+editor play a playbook's example, a whole film made from it or its own source, on a dedicated `oms-preview:` host
+per preview, isolated from the project and other examples. The build never writes the playbook ([ADR 0049](../adr/0049-a-templates-example-is-its-own-film.md),
 [ADR 0055](../adr/0055-a-playbooks-example-is-a-whole-film-made-from-it.md), [playbook files](playbook-files.md)). Its cover is a frame the
 Studio's own export drew: `pnpm playbooks` (`scripts/render-playbooks.mjs`) drives the built app in a hidden window with
 an isolated profile, exports every playbook and keeps the frame as its `cover.jpg`; `scripts/playbook-covers.json`
@@ -444,8 +444,8 @@ its end, as a render job does, and is refused while the person's own export runs
 A film made one after another starts from a **playbook** ([playbook files](playbook-files.md), ADR 0047, 0048, 0050 and 0053): built in,
 or one of **My playbooks** in `~/.oms/playbooks/` (a copy of a built-in one, one downloaded from openmotion.studio's
 catalog, one imported from a `.omp`, or one the person saved). A playbook holds its files and its `PLAYBOOK.md`:
-named chapters the person changes on the playbook's page, which shows what changed since the last version, and lessons,
-their notes, each promoted into a rule or dismissed there; a project records where it came from in
+named chapters the person changes in the editor or on Home, and lessons, their notes, each adopted or dismissed there.
+The Studio keeps a lesson's source label local even when sharing lessons; a project records where it came from in
 `.oms/playbook.json` and keeps no copy of `PLAYBOOK.md`. Every agent is given the playbook from My playbooks when its
 session starts, before its `AGENTS.md` (`film.ts`, `playbookSection`, `skillWithProject`), and each change since with
 the person's next message; it reads the playbook and earlier films with `read_playbook`, starts from an earlier film
@@ -455,7 +455,8 @@ with `propose_change`, each written at once on the person's card, and keeps what
 built-in one is copied there for its first film, and a project imported or opened that names one from elsewhere has it
 taken in, or dropped where it is nowhere. Home's playbooks page lists My playbooks, each with a page of its own (method, films, versions, files),
 and under Discover the built-in ones and the catalog's; My projects says which playbook each film came from, and the
-editor's Playbook workspace lets the owner use the film's cover for the playbook. `oms playbook` does the same from a terminal.
+editor's Playbook workspace combines the example, method, lessons, related films and version history. It can quote
+passages in chat, request a check or ask for an update subject to approval. `oms playbook` manages playbooks from a terminal.
 
 Before either, a check **reminds** the person of what only they can confirm (`film/reminders.ts`): files in `media/`
 that the film's sources name and `media/credits.json` does not list (their licence and credit), and the figures its

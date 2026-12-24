@@ -35,6 +35,7 @@ interface Chapter {
 
 interface Lesson {
   heading: string;
+  source?: string;
   status: PlaybookMdLesson['status'];
   /** The chapter a promoted lesson's rule went to. */
   to?: string;
@@ -73,6 +74,12 @@ function split(text: string, prefix: string): { before: string[]; parts: { headi
   return { before, parts };
 }
 
+// Only a metadata line directly under the heading identifies a source, never prose in an older lesson.
+const SOURCE = 'OMS-Source: ';
+const sourceName = (value: string) => {
+  const name = value.trim();
+  return /[\x00-\x1f\x7f]|^(?:[a-z]:[\\/]|[\\/]|file:)/i.test(name) ? '' : name;
+};
 const STATE = /^Status:\s*(promoted|dismissed)\b(?:\s+to\s+(.+?))?\s*\.?\s*$/i;
 const SUGGESTED = /^Suggested rule:\s*(.+?)\s*$/im;
 
@@ -90,10 +97,12 @@ export function parsePlaybookMd(text: string): PlaybookMd {
     const entries = split(lines.join('\n'), '### ');
     playbookMd.lessonsIntro = [playbookMd.lessonsIntro, trimmed(entries.before)].filter(Boolean).join('\n\n');
     for (const entry of entries.parts) {
+      const source = entry.lines[0]?.startsWith(SOURCE) ? sourceName(entry.lines.shift()!.slice(SOURCE.length)) : '';
       const state = entry.lines.map((line) => STATE.exec(line.trim())).find(Boolean);
       const body = entry.lines.filter((line) => !STATE.test(line.trim()));
       playbookMd.lessons.push({
         heading: entry.heading,
+        ...(source ? { source } : {}),
         status: state ? (state[1]!.toLowerCase() as Lesson['status']) : 'new',
         ...(state?.[2] ? { to: named(state[2]) } : {}),
         body: trimmed(body),
@@ -104,7 +113,7 @@ export function parsePlaybookMd(text: string): PlaybookMd {
 }
 
 const lessonText = (lesson: Lesson) =>
-  `### ${lesson.heading}\n${lesson.status === 'new' ? '' : `Status: ${lesson.status}${lesson.to ? ` to ${lesson.to}` : ''}\n`}${lesson.body ? `\n${lesson.body}\n` : ''}`;
+  `### ${lesson.heading}\n${lesson.source ? `${SOURCE}${lesson.source}\n` : ''}${lesson.status === 'new' ? '' : `Status: ${lesson.status}${lesson.to ? ` to ${lesson.to}` : ''}\n`}${lesson.body ? `\n${lesson.body}\n` : ''}`;
 const chapterText = (chapter: Chapter) => `## ${chapter.heading}\n${chapter.body ? `\n${chapter.body}\n` : ''}`;
 
 /** A playbook as its file: its head, its chapters in their order, then its lessons. */
@@ -154,7 +163,7 @@ export function playbookMdPage(text: string, previous: string | null): { title: 
     lessons: playbookMd.lessons.map((lesson) => {
       const suggested = SUGGESTED.exec(lesson.body)?.[1];
       const changed = !!before && lessonsBefore.get(lesson.heading) !== lesson.status;
-      return { heading: lesson.heading, text: lesson.body, status: lesson.status, ...(lesson.to ? { to: lesson.to } : {}), ...(suggested ? { suggested } : {}), changed };
+      return { heading: lesson.heading, text: lesson.body, status: lesson.status, ...(lesson.source ? { source: lesson.source } : {}), ...(lesson.to ? { to: lesson.to } : {}), ...(suggested ? { suggested } : {}), changed };
     }),
   };
 }
@@ -237,7 +246,7 @@ export function editRule(text: string, was: string, bullet: string): string | nu
  * A playbook with a new lesson at the end of Lessons: `title` (made unique), `text`, and the rule it suggests. A lesson
  * is the person's note and goes to no agent until they promote it (decideLesson).
  */
-export function addLesson(text: string, lesson: { title: string; text: string; rule?: string }): string {
+export function addLesson(text: string, lesson: { title: string; text: string; rule?: string }, film = ''): string {
   const title = oneLine(lesson.title);
   const body = lesson.text.trim();
   if (!title || !body) throw new Error('A lesson has a title and a text.');
@@ -252,7 +261,8 @@ export function addLesson(text: string, lesson: { title: string; text: string; r
   // A line that reads as a heading, a fence or the lesson's state would be taken for one (a `## ` line would make the
   // lesson a chapter every agent reads): each is kept as quoted text.
   const lines = body.split('\n').map((line) => (/^\s*(#|```|~~~)/.test(line) || STATE.test(line.trim()) ? `> ${line}` : line));
-  playbookMd.lessons.push({ heading, status: 'new', body: [...lines, ...(rule ? ['', `Suggested rule: ${rule}`] : [])].join('\n') });
+  const source = sourceName(film);
+  playbookMd.lessons.push({ heading, status: 'new', ...(source ? { source } : {}), body: [...lines, ...(rule ? ['', `Suggested rule: ${rule}`] : [])].join('\n') });
   return writtenPlaybookMd(playbookMd);
 }
 
@@ -403,6 +413,13 @@ export function withoutRules(text: string): string {
 export function withLessonsOf(text: string, lessons: string): string {
   const kept = parsePlaybookMd(lessons);
   return writtenPlaybookMd({ ...parsePlaybookMd(text), lessonsIntro: kept.lessonsIntro, lessons: kept.lessons });
+}
+
+/** Even when sharing lessons, their local film names stay on this computer. */
+export function withoutLessonSources(text: string): string {
+  const book = parsePlaybookMd(text);
+  for (const lesson of book.lessons) delete lesson.source;
+  return writtenPlaybookMd(book);
 }
 
 /** A playbook without its lessons: what an agent may read of it. */

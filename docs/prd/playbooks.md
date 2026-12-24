@@ -91,8 +91,8 @@ correct becomes their house rules.
    this film only, or change the rule?* A change the agent proposes to another chapter (Craft shown wrong by this
    film) is shown as its lines removed and added, and written only when the person accepts it.
 5. When the film is ready, the agent checks each item in the playbook's checklist and records its findings without
-   waiting for an export request. Export shows which items passed, failed or have not been checked for this cut.
-   The person can ask for a fresh check without edits, or select items and ask the agent to fix only those. Neither
+   waiting for an export request. Both the Checklist chapter and Export show findings for this cut and offer a
+   fresh check without edits. In Export, the person can also select items and ask the agent to fix only those. Neither
    action starts an export. Checklist results are advisory; technical errors still block export.
 6. After export, nothing is carried back, since the rules went as they were agreed. Only when this film changed the
    form does the Studio ask: *Start every film from this one's form from now on?* A yes replaces the playbook's
@@ -116,7 +116,7 @@ each film?").
 
 **Lessons stay**, written to the playbook when the agent finds one. Rules asked for at the moment cover what the
 person corrects; a lesson keeps what the agent found on its own (a typeface that overflows at 9:16, a step that
-failed), which the person promotes into a chapter or dismisses on the page, as today. Unlike a rule, a lesson is
+failed), which the person can adopt or dismiss in the editor or on Home. Unlike a rule, a lesson is
 nobody's yes: it is the person's note and is given to no agent until promoted, so what one film's agent read on a web
 page cannot reach every later film unseen.
 
@@ -125,9 +125,21 @@ page cannot reach every later film unseen.
 - **Playbook** stays second after Video editor when linked, including after a draft is saved. Hover for its name
   and version. Its indicator means the playbook changed since the person last looked, not that a decision is due.
   Without a link, **Tools → Playbook** opens the drafting option instead.
-- **The Playbook workspace** shares Home's method reader, chapter editor and lesson decisions. It also shows this
-  film's notes (read-only), editable house rules with this film's contributions highlighted, needs and which are met,
-  and earlier films by name and what they settled.
+- **Overview** opens first. Play the example, see its dimensions, frame rate and duration, and read what to prepare.
+  The Studio distinguishes missing setup from things only the person can check. Inputs are requirements, not proof
+  that the material is present. The overview also links to house rules and earlier films and shows this film's notes.
+- **Production method** is a continuous document. Jump to a chapter, edit it, compare changes or manage individual
+  house rules. This film's contributions are marked. Switching to Video editor and back keeps the reading position
+  and unsaved edits. There is no second reader beside the video.
+- **Quote in chat** adds a chapter or selected passage to the message being written, without sending it. The person
+  can inspect or remove each excerpt before sending. Quoting is not permission to edit the film or the playbook.
+- **Update the playbook** asks the assistant to compare the film with the method and propose only improvements
+  supported by the film that would help other films. This film's names, copy and assets stay out. A proposal needs
+  approval before it changes the playbook. The review neither edits this film nor replaces the starting files.
+- **Lessons** separates pending, adopted and ignored notes. Where recorded, each names the film that taught it.
+  Adopt a suggestion as a house rule, edit the wording and destination chapter first, or ignore it.
+- **Related films** shows the current film first. Preview a film without opening it for editing, open another project,
+  or choose the example. **Version history** compares the current method with a kept version and offers to restore it.
 - **In the conversation:** the opening from the playbook and the last film, the missing needs as a line, *Every film
   from now on?*, a rule's conflict, and a proposed change as its lines; all of them cards of the assistant.
 - **Export** shows the agent's findings separately from the person's selection of items to fix. After export, the
@@ -137,7 +149,7 @@ page cannot reach every later film unseen.
 
 ## The playbook's page
 
-The page on Home where a playbook is read and changed. There is no playbook editor of its own.
+Home is for choosing and managing a playbook. Its chapter edits and lesson decisions apply to the same copy as the film's Playbook workspace.
 
 - **Its words are changed by hand**, a chapter at a time as today, or from a film, where the agent proposes a change
   as its lines removed and added. An assistant beside the page, working on a copy, is later: it needs an agent session
@@ -175,9 +187,9 @@ Every change is written to the playbook at once, so a version is a day's changes
   edited on the page after the film started, or by another film carried back first, is overwritten. With every turn
   reading the playbook as it is now and every change written at once, chapters are never carried back, and the fault
   goes with the step.
-- **Sharing leaves out what is the person's.** A `.omt` carries the handbook whole, lessons included, which name their
-  projects and clients; 0048 left them out for that reason. Sharing leaves out Lessons and asks before including the
-  house rules.
+- **Sharing leaves out personal notes by default.** A `.omp` includes house rules or lessons only by choice. The
+  Studio never includes the source label it recorded for a lesson, even when sharing lessons. Review the text itself
+  before sharing: it may still mention a project or client.
 - **Working files and reference repositories stay separate.** Research notes, probes, one-off scripts and contact
   sheets go in `.oms/scratch/`. The Studio keeps read-only GitHub references in `.oms/repos/` and reuses them across
   turns. Neither belongs in a film pack, playbook or git. Agents can write in scratch, never through a link.

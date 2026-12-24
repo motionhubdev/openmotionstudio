@@ -60,6 +60,15 @@ it('serves a model the film imports as glTF binary, which three.js may fetch fro
 
 it('keeps a film on its own host, where nothing reaches the network', () => {
   const film = 'oms-preview://film/';
+  const example = 'oms-preview://example-1/';
+  expect(filmMayNavigate(example, 'about:blank', 'file:///app/index.html')).toBe(true);
+  expect(filmMayNavigate(`${example}?v=1`, example)).toBe(true);
+  expect(filmMayNavigate(film, example)).toBe(false);
+  expect(filmMayNavigate(example, film)).toBe(false);
+  expect(filmMayNavigate('oms-preview://example-2/', example)).toBe(false);
+  expect(filmMayNavigate(film, 'about:blank', example)).toBe(false);
+  expect(filmMayNavigate('https://example.com/', example)).toBe(false);
+  expect(filmPolicy('oms-preview://example-1')).not.toContain('oms-preview://film');
   // the catalogue host is fetched from motionhub.dev by the main process: a film there could send what it read in the URL
   expect(filmMayNavigate('oms-preview://catalogue/play/secret.js', film)).toBe(false);
   // the reference host serves the Studio's Reference view; a film's page may never load or fetch from it

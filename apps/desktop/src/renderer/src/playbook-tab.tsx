@@ -1,29 +1,54 @@
-// The linked playbook workspace (docs/tech/playbooks.md). Its House rules, those this film added lit, each changed, removed or added here through the playbook's one
-// writer; what it needs, met or missing here; the other films made from it and what each settled; the lessons waiting;
-// and the film's own notes, its film.md, read-only.
-
-import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+// The film keeps its reader and unsaved edits between workspaces, but never plays two previews at once.
+import { BookOpen, Check, Ellipsis, Minimize2, Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react';
+import { Activity, useEffect, useRef, useState } from 'react';
+import { BookCheck, type BookCheckProps } from './book-check';
+import { BookOverview } from './book-overview';
+import { BookFilms, BookHistory } from './book-library';
 import type { PlaybookStatus, PlaybookTexts } from '../../shared/api';
 import { Markdown } from './markdown';
-import { needLabel, PlaybookMd } from './playbook-page';
+import { PlaybookMd, ShareDialog } from './playbook-page';
 import { SystemMessage, usePreferences } from './preferences';
 import { reason } from './reason';
 
 /** A rule as it is shown and edited: without its bullet. */
 const ruleText = (line: string) => line.replace(/^\s*[-*]\s+/, '');
 
-export function PlaybookTab({ status, disabled, onChanged, onCover, onSaveAsOwn }: {
+type Page = 'overview' | 'method' | 'lessons' | 'films' | 'history';
+
+export function PlaybookTab({ visible, status, disabled, check, onChanged, onCover, onExample, onSaveAsOwn, onBack, onSettings, onQuote, onUpdate }: {
+  visible: boolean;
   status: PlaybookStatus;
   disabled: boolean;
-  /** The playbook as a change of its rules left it. */
+  check: BookCheckProps;
   onChanged(status: PlaybookStatus | null): void;
   onCover(): void;
-  /** Drafts a playbook of the person's own from this film, with the agent. */
+  onExample(): void;
   onSaveAsOwn(): void;
+  onBack(): void;
+  onSettings(): void;
+  onQuote(heading: string, text: string): void;
+  onUpdate(): void;
 }) {
   const { t, chinese } = usePreferences();
   const { playbook } = status;
+  const name = (chinese && playbook.name_zh) || playbook.name;
+  const [page, setPage] = useState<Page>('overview');
+  const [jump, setJump] = useState<{ heading: string }>();
+  const [share, setShare] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const more = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!menu) return;
+    more.current?.querySelector<HTMLButtonElement>('[role=menuitem]:enabled')?.focus();
+    const outside = (event: PointerEvent) => {
+      if (!more.current?.contains(event.target as Node)) setMenu(false);
+    };
+    document.addEventListener('pointerdown', outside);
+    return () => document.removeEventListener('pointerdown', outside);
+  }, [menu]);
+  const pages: Record<Page, string> = {
+    overview: t('Overview'), method: t('Production method'), lessons: t('Lessons'), films: t('Related films'), history: t('Version history'),
+  };
   const [editing, setEditing] = useState<string | null>(null);
   const [text, setText] = useState('');
   const [adding, setAdding] = useState(false);
@@ -88,7 +113,6 @@ export function PlaybookTab({ status, disabled, onChanged, onCover, onSaveAsOwn 
   );
   const rules = (
     <section>
-      <h4>{t('House rules')}</h4>
       {!status.mine ? (
         <p className="note">{t('Its rules go to your copy in My playbooks, made when a film first teaches it one.')}</p>
       ) : (
@@ -125,85 +149,73 @@ export function PlaybookTab({ status, disabled, onChanged, onCover, onSaveAsOwn 
       )}
     </section>
   );
+  const refresh = () => void window.studio.playbookStatus().then(onChanged, error => setProblem(reason(error)));
+  const library = { status, disabled: off, onChanged: refresh };
+  const actions = [
+    ...(status.mine ? [
+      { label: t('Use this film as the example'), run: onExample },
+      { label: t("Use this film's cover for the playbook"), run: onCover },
+      { label: t('Share the playbook'), run: () => setShare(true) },
+    ] : []),
+    { label: t('Save as a playbook of my own'), run: onSaveAsOwn },
+  ];
   return (
     <div className="playbook-side">
-      <header>
-        <h3 className="verbatim">{(chinese && playbook.name_zh) || playbook.name}</h3>
+      <header className="book-head">
+        <BookOpen size={18} />
+        <h2 className="verbatim" data-tip={name}>{name}</h2>
         <span className="mono">{`v${playbook.version}`}</span>
-      </header>
-      <p className="note">
-        {playbook.origin.from === 'mine' ? t('Your playbook. This film started from its files, and follows it as it is now.') : t("This film started from the files of its maker's playbook, and follows your copy in My playbooks.")}
-      </p>
-      {problem && (
-        <p className="callout" role="alert">
-          <SystemMessage text={problem} error />
-        </p>
-      )}
-
-      <section>
-        <h4>{t('Method')}</h4>
-        {readError ? (
-          <p className="callout" role="alert"><SystemMessage text={readError} error /></p>
-        ) : texts && (
-          <PlaybookMd
-            key={playbook.id}
-            texts={texts}
-            rules={rules}
-            inLibrary={status.mine}
-            disabled={off}
-            onWrite={(heading, body) => updateMethod(window.studio.writePlaybookMdChapter(playbook.folder, heading, body))}
-            onDecide={(lesson, decision) => updateMethod(window.studio.decideLesson(playbook.folder, lesson, decision))}
-          />
-        )}
-      </section>
-
-      {texts && !texts.chapters.some(chapter => chapter.heading === 'House rules') && rules}
-
-      {status.needs.length > 0 && (
-        <section>
-          <h4>{t('Needs')}</h4>
-          <ul className="playbook-needs">
-            {status.needs.map(({ need, met }) => (
-              <li key={`${need.kind}-${need.provider ?? ''}-${need.id ?? ''}`}>
-                <span>{needLabel(need, t)}</span>
-                <span className="note">{met === null ? t('not checked') : met ? t('set up') : t('set it up in Settings')}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {status.films.length > 0 && (
-        <section>
-          <h4>{t('Earlier films')}</h4>
-          <ul className="playbook-earlier">
-            {status.films.map((film, index) => (
-              <li key={index}>
-                <strong className="verbatim">{film.name}</strong>
-                {film.settled && <span className="note">{film.settled}</span>}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {status.filmMd.trim() && (
-        <details>
-          <summary>{t('This film’s notes')}</summary>
-          <Markdown source={status.filmMd} />
-        </details>
-      )}
-
-      <section className="playbook-side-actions">
-        <button className="quiet" disabled={disabled || !status.mine} onClick={onCover}>
-          {t("Use this film's cover for the playbook")}
+        <button type="button" className="button book-update" disabled={off} onClick={onUpdate} data-tip={t('Review suggested changes before saving')}>
+          <Sparkles size={14} />{t('Update the playbook')}
         </button>
-        {playbook.origin.from !== 'mine' && (
-          <button className="quiet" disabled={disabled} onClick={onSaveAsOwn}>
-            {t('Save as a playbook of my own')}
+        <div ref={more} className="book-more" onBlur={event => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setMenu(false);
+        }} onKeyDown={event => {
+          if (!menu) return;
+          if (event.key === 'Escape') {
+            event.stopPropagation();
+            setMenu(false);
+            more.current?.querySelector('button')?.focus();
+          } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role=menuitem]:enabled'));
+            items[(items.indexOf(event.target as HTMLButtonElement) + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
+          }
+        }}>
+          <button type="button" className="icon-button" aria-label={t('Playbook actions')} aria-haspopup="menu" aria-expanded={menu} disabled={off} onClick={() => setMenu(!menu)}><Ellipsis size={18} /></button>
+          {menu && <div className="menu" role="menu" aria-label={t('Playbook actions')}>
+            {actions.map(({ label, run }) => <button type="button" role="menuitem" key={label} onClick={() => { setMenu(false); run(); }}>{label}</button>)}
+          </div>}
+        </div>
+        <button type="button" className="icon-button" aria-label={t('Back to the picture')} data-tip={t('Back to the picture')} onClick={onBack}><Minimize2 size={15} /></button>
+      </header>
+      <nav className="book-nav" aria-label={t('Playbook')}>
+        {(Object.keys(pages) as Page[]).map(id => (
+          <button type="button" key={id} data-page={id} aria-current={page === id ? 'page' : undefined} onClick={() => setPage(id)}>
+            {pages[id]}{id === 'lessons' && status.lessons > 0 && <span className="tab-count">{status.lessons}</span>}
           </button>
-        )}
-      </section>
+        ))}
+      </nav>
+      {(problem || readError) && <p className="callout" role="alert"><SystemMessage text={problem || readError} error /></p>}
+      {visible && page === 'overview' && <div className="book-scroll">
+        <BookOverview status={status} texts={texts} onSettings={onSettings} onFilms={() => setPage('films')}
+          onMethod={() => setPage('method')} onRules={() => { setJump({ heading: 'House rules' }); setPage('method'); }} />
+        {status.filmMd.trim() && <details className="book-notes"><summary>{t('This film’s notes')}</summary><Markdown source={status.filmMd} /></details>}
+      </div>}
+      {texts && (['method', 'lessons'] as const).map(mode => (
+        <Activity key={mode} mode={page === mode ? 'visible' : 'hidden'}>
+          <div className="book-scroll">
+            <PlaybookMd mode={mode} texts={texts} rules={rules} jump={jump} onQuote={onQuote}
+              check={body => <BookCheck {...check} text={body} />}
+              inLibrary={status.mine} disabled={off}
+              onWrite={(heading, body) => updateMethod(window.studio.writePlaybookMdChapter(playbook.folder, heading, body))}
+              onDecide={(lesson, decision) => updateMethod(window.studio.decideLesson(playbook.folder, lesson, decision))} />
+          </div>
+        </Activity>
+      ))}
+      {visible && page === 'films' && <div className="book-scroll"><BookFilms {...library} /></div>}
+      {page === 'history' && <div className="book-scroll"><BookHistory {...library} /></div>}
+      {share && <ShareDialog folder={playbook.folder} name={name} onClose={() => setShare(false)} />}
     </div>
   );
 }

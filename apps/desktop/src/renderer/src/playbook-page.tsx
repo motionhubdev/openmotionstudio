@@ -5,14 +5,15 @@
 // person's rules and lessons. A playbook of the person's own is a series: each film made from it is an episode, which
 // starts where the last one left the playbook.
 
-import { ArrowLeft, ArrowRight, Image as ImageIcon, Pause, Pencil, Play, Volume2, VolumeX, X } from 'lucide-react';
-import { type CSSProperties, type ReactNode, useEffect, useState } from 'react';
+import { ArrowLeft, ArrowRight, Quote, Image as ImageIcon, Pause, Pencil, Play, Volume2, VolumeX, X } from 'lucide-react';
+import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CoverSource, PlaybookMdChapter, PlaybookMdLesson, LibraryProject, PlaybookEntry, PlaybookExample, PlaybookNeed, PlaybookSource, PlaybookTexts, ShareInfo } from '../../shared/api';
 import { Dialog } from './dialog';
 import { Markdown } from './markdown';
 import { SystemMessage, usePreferences } from './preferences';
 import { FullscreenButton, silence, timecode, usePlayer } from './preview';
 import { reason } from './reason';
+import './playbook-reader.css';
 
 /** Whether the person asked the system for less motion: the example then waits to be played. */
 
@@ -29,22 +30,29 @@ export const needLabel = (need: PlaybookNeed, t: (text: string, values?: Record<
 const size = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 
 /** The playbook's chapters by their fixed English headings (ADR 0050), as the page names them; another keeps its own. */
-const CHAPTERS: Record<string, string> = { Brief: 'Brief', Inputs: 'Inputs', Structure: 'Structure', Craft: 'Craft', Checklist: 'Checklist', 'House rules': 'House rules', Lessons: 'Lessons' };
+export const CHAPTERS: Record<string, string> = { Brief: 'Brief', Inputs: 'Inputs', Structure: 'Structure', Craft: 'Craft', Checklist: 'Checklist', 'House rules': 'House rules', Lessons: 'Lessons' };
 const LESSONS = 'Lessons';
 /** A lesson's line suggesting the rule it becomes, shown apart from its text. */
 const SUGGESTED = /^Suggested rule:.*$/im;
 
 /**
- * A playbook's example on the stage, as the editor plays a film: its build in a sandboxed frame on Home's preview
+ * A playbook's example on the stage, as the editor plays a film: its build in a sandboxed frame on a dedicated preview
  * scheme (ADR 0004), initially paused, with play, its sound, a seek and the time. Its cover stands in while it builds, and where
  * it does not build or draw, with why.
  */
-function ExampleStage({ example, problem, cover, onTime }: { example: PlaybookExample | null; problem: string; cover?: string; onTime(t: number): void }) {
+export function ExampleStage({ example, problem, cover, onTime, onFilm }: {
+  example: PlaybookExample | null;
+  problem: string;
+  cover?: string;
+  onTime?(t: number): void;
+  onFilm?(film: ReturnType<typeof usePlayer>['film']): void;
+}) {
   const { t } = usePreferences();
   const build = example ? { ...example.build, version: example.key } : null;
   const player = usePlayer(build);
   const { film, playing, muted } = player;
-  useEffect(() => onTime(player.t), [player.t]);
+  useEffect(() => onTime?.(player.t), [player.t, onTime]);
+  useEffect(() => onFilm?.(film), [film, onFilm]);
   const failed = problem || (example && !example.build.ok ? example.build.errors[0] ?? t('The example did not build.') : '') || player.error || '';
   const seconds = film?.seconds ?? 0;
   return (
@@ -57,7 +65,7 @@ function ExampleStage({ example, problem, cover, onTime }: { example: PlaybookEx
             ref={player.frame}
             title={t('Playbook example')}
             sandbox="allow-scripts"
-            src={`oms-preview://film/?v=${example.build.version}`}
+            src={`oms-preview://example-${example.key}/?v=${example.build.version}`}
             style={failed ? { visibility: 'hidden' } : undefined}
           />
         )}
@@ -111,7 +119,7 @@ function ExampleStage({ example, problem, cover, onTime }: { example: PlaybookEx
 }
 
 /** A chapter of the playbook as the person edits it: its whole text. */
-function TextEditor({ label, text, onSave, onCancel }: { label: string; text: string; onSave(text: string): Promise<void>; onCancel(): void }) {
+function TextEditor({ label, text, disabled, onSave, onCancel }: { label: string; text: string; disabled: boolean; onSave(text: string): Promise<void>; onCancel(): void }) {
   const { t } = usePreferences();
   const [draft, setDraft] = useState(text);
   const [saving, setSaving] = useState(false);
@@ -133,7 +141,7 @@ function TextEditor({ label, text, onSave, onCancel }: { label: string; text: st
         <button className="quiet" disabled={saving} onClick={onCancel}>
           {t('Cancel')}
         </button>
-        <button className="button primary" disabled={saving} onClick={() => void save()}>
+        <button className="button primary" disabled={disabled || saving} onClick={() => void save()}>
           {t('Save')}
         </button>
       </div>
@@ -147,7 +155,7 @@ function TextEditor({ label, text, onSave, onCancel }: { label: string; text: st
 }
 
 /** A new lesson becoming a rule: the rule, and the chapter it goes to. */
-function Promote({ lesson, chapters, onCancel, onPromote }: { lesson: PlaybookMdLesson; chapters: string[]; onCancel(): void; onPromote(rule: string, to: string): Promise<void> }) {
+function Promote({ lesson, chapters, disabled, onCancel, onPromote }: { lesson: PlaybookMdLesson; disabled: boolean; chapters: string[]; onCancel(): void; onPromote(rule: string, to: string): Promise<void> }) {
   const { t } = usePreferences();
   const initialRule = lesson.suggested ?? lesson.heading.replace(/^\d{4}-\d{2}-\d{2}\s*[—-]\s*/, '');
   const [rule, setRule] = useState(initialRule);
@@ -189,7 +197,7 @@ function Promote({ lesson, chapters, onCancel, onPromote }: { lesson: PlaybookMd
         <button className="quiet" disabled={saving} onClick={onCancel}>
           {t('Cancel')}
         </button>
-        <button className="button primary" disabled={saving || !rule.trim()} onClick={() => void promote()}>
+        <button className="button primary" disabled={disabled || saving || !rule.trim()} onClick={() => void promote()}>
           {t('Promote to a rule')}
         </button>
       </div>
@@ -198,7 +206,7 @@ function Promote({ lesson, chapters, onCancel, onPromote }: { lesson: PlaybookMd
 }
 
 /** The lines of `before` and `after`, each kept, removed or added: the longest run they share, line by line. */
-function lineDiff(before: string, after: string): { kind: 'same' | 'removed' | 'added'; line: string }[] {
+export function lineDiff(before: string, after: string): { kind: 'same' | 'removed' | 'added'; line: string }[] {
   const a = before ? before.split('\n') : [];
   const b = after ? after.split('\n') : [];
   // Too long to compare line by line in the page: all of it removed, all of it added.
@@ -219,40 +227,221 @@ function lineDiff(before: string, after: string): { kind: 'same' | 'removed' | '
 /** A chapter changed since the playbook's last version. */
 const changedChapter = (chapter: PlaybookMdChapter) => chapter.previous !== undefined && chapter.previous !== chapter.text;
 
-/**
- * The playbook: its chapters on the left, a dot on each changed since the playbook's last version, and the one chosen on
- * the right, written in place, or its changes line by line; under Lessons, each lesson to promote or dismiss.
- */
-export function PlaybookMd({ texts, rules, inLibrary, disabled, onWrite, onDecide }: {
-  rules?: React.ReactNode;
+interface ReaderProps {
+  rules?: ReactNode;
+  mode?: 'method' | 'lessons';
+  check?: (text: string) => ReactNode;
+  jump?: { heading: string };
+  onQuote?(heading: string, text: string): void;
   texts: PlaybookTexts;
-  /** It is one of My playbooks, whose playbook the person writes. */
   inLibrary: boolean;
   disabled: boolean;
   onWrite(heading: string, text: string): Promise<void>;
   onDecide(lesson: string, decision: { dismiss: true } | { rule: string; to: string }): Promise<void>;
-}) {
+}
+
+function Chapter({ chapter, texts, rules, mode, check, onQuote, inLibrary, disabled, onWrite }: ReaderProps & { chapter: PlaybookMdChapter }) {
   const { t } = usePreferences();
-  const [chosen, setChosen] = useState(texts.chapters[0]?.heading ?? LESSONS);
   const [editing, setEditing] = useState(false);
   const [comparing, setComparing] = useState(false);
+  const heading = CHAPTERS[chapter.heading] ? t(CHAPTERS[chapter.heading]!) : chapter.heading;
+  const body = chapter.text.replace(/<!--[\s\S]*?-->/g, '').trim();
+  const showRules = rules && chapter.heading === 'House rules' && !body.split('\n').some(line => line.trim() && !/^\s*[-*]\s+\S/.test(line));
+  const note = comparing
+    ? texts.against !== undefined ? t('Its changes since version {0}.', { 0: texts.against }) : t("Its changes since the playbook's last version.")
+    : inLibrary ? t('Every agent follows it. You, or an agent in a film, may change it.') : t('Your changes go to your copy in My playbooks, made when a film first starts from this playbook.');
+  return (
+    <>
+      <div className="playbook-tab-head">
+        {mode ? <h3>{heading}</h3> : <p className="note">{note}</p>}
+        <div className="playbook-chapter-tools">
+          {changedChapter(chapter) && !editing && (
+            <button className="quiet" aria-pressed={comparing} onClick={() => setComparing(!comparing)}>
+              {comparing ? t('Hide changes') : t('Show changes')}
+            </button>
+          )}
+          {onQuote && body && !editing && !comparing && (
+            <button className="quiet book-quote" onClick={() => onQuote(heading, body)}>
+              <Quote size={14} />{t('Quote in chat')}
+            </button>
+          )}
+          {inLibrary && !editing && !showRules && (
+            <button className="quiet" disabled={disabled} onClick={() => (setEditing(true), setComparing(false))}>
+              <Pencil size={14} />{t('Edit')}
+            </button>
+          )}
+        </div>
+      </div>
+      {mode && (editing || comparing) && <p className="note">{note}</p>}
+      {comparing && chapter.previous !== undefined ? (
+        <pre className="playbook-diff" aria-label={t('Changes')}>
+          {lineDiff(chapter.previous, chapter.text).map((each, index) => (
+            <div key={index} className={each.kind}>
+              <span aria-hidden="true">{each.kind === 'added' ? '+' : each.kind === 'removed' ? '-' : ' '}</span>
+              {each.line || ' '}
+            </div>
+          ))}
+        </pre>
+      ) : editing ? (
+        <TextEditor
+          disabled={disabled}
+          label={heading}
+          text={chapter.text}
+          onSave={async (text) => {
+            await onWrite(chapter.heading, text);
+            setEditing(false);
+          }}
+          onCancel={() => setEditing(false)}
+        />
+      ) : (
+        <div className="book-chapter-body" data-heading={heading}>
+          {showRules ? rules : check && chapter.heading === 'Checklist' ? check(chapter.text) : body ? (
+            <div className="playbook-markdown"><Markdown source={chapter.text} /></div>
+          ) : <p className="note">{t('Nothing written here yet.')}</p>}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** The selection action belongs to the selected passage, so it scrolls away with it. */
+function QuoteSelection({ onQuote }: Pick<ReaderProps, 'onQuote'>) {
+  const { t } = usePreferences();
+  const anchor = useRef<HTMLDivElement>(null);
+  const [quote, setQuote] = useState<{ heading: string; text: string; left: number; top: number }>();
+  useEffect(() => {
+    const root = anchor.current!.parentElement!;
+    const read = () => {
+      const selection = window.getSelection();
+      if (!selection?.rangeCount || selection.isCollapsed || !root.contains(selection.anchorNode)) return setQuote(undefined);
+      const range = selection.getRangeAt(0);
+      const node = range.commonAncestorContainer;
+      const body = (node instanceof Element ? node : node.parentElement)?.closest<HTMLElement>('.book-chapter-body');
+      const text = selection.toString().trim();
+      if (!body || !text) return setQuote(undefined);
+      const bounds = root.getBoundingClientRect();
+      const rect = range.getClientRects()[0];
+      if (!rect) return setQuote(undefined);
+      const viewport = root.closest<HTMLElement>('.book-scroll')!;
+      const edge = viewport.getBoundingClientRect().top + viewport.querySelector<HTMLElement>('.book-reader-select')!.offsetHeight;
+      const top = rect.top < edge + 40 ? range.getBoundingClientRect().bottom + 46 : rect.top;
+      setQuote({ heading: body.dataset.heading!, text, left: rect.left - bounds.left, top: top - bounds.top });
+    };
+    read();
+    document.addEventListener('selectionchange', read);
+    return () => document.removeEventListener('selectionchange', read);
+  }, []);
+  return (
+    <div ref={anchor}>
+      {quote && <button type="button" className="button book-quote-selection" style={{ left: `clamp(0px, ${quote.left}px, 100% - 164px)`, top: quote.top }}
+        onMouseDown={event => event.preventDefault()} onClick={() => {
+          window.getSelection()?.removeAllRanges();
+          onQuote?.(quote.heading, quote.text);
+        }}>
+        <Quote size={14} />{t('Quote selection')}
+      </button>}
+    </div>
+  );
+}
+
+function MethodReader(props: ReaderProps) {
+  const { t } = usePreferences();
+  const { texts, jump, onQuote } = props;
+  const root = useRef<HTMLDivElement>(null);
+  const compact = useRef<HTMLDivElement>(null);
+  const [active, setActive] = useState(texts.chapters[0]?.heading);
+  const label = (heading: string) => CHAPTERS[heading] ? t(CHAPTERS[heading]) : heading;
+  const sections = () => Array.from(root.current!.querySelectorAll<HTMLElement>('[data-chapter]'));
+  const scrollTo = (heading: string) => {
+    const section = sections().find(item => item.dataset.chapter === heading);
+    if (!section) return;
+    const scroller = root.current!.closest<HTMLElement>('.book-scroll')!;
+    const top = section.getBoundingClientRect().top - scroller.getBoundingClientRect().top - compact.current!.offsetHeight - 12;
+    scroller.scrollBy({ top, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+    setActive(heading);
+  };
+  useLayoutEffect(() => {
+    const scroller = root.current!.closest<HTMLElement>('.book-scroll')!;
+    const sync = () => {
+      const line = scroller.getBoundingClientRect().top + compact.current!.offsetHeight + 24;
+      const list = sections();
+      const current = list.filter(item => item.getBoundingClientRect().top <= line).at(-1) ?? list[0];
+      setActive(current?.dataset.chapter);
+    };
+    scroller.addEventListener('scroll', sync);
+    const measure = () => {
+      root.current!.style.setProperty('--reader-height', `${scroller.clientHeight}px`);
+      sync();
+    };
+    measure();
+    const resize = new ResizeObserver(measure);
+    resize.observe(scroller);
+    return () => {
+      scroller.removeEventListener('scroll', sync);
+      resize.disconnect();
+    };
+  }, []);
+  const lastJump = useRef<ReaderProps['jump']>(undefined);
+  useLayoutEffect(() => {
+    if (jump && jump !== lastJump.current) scrollTo(jump.heading);
+    lastJump.current = jump;
+  }, [jump]);
+  return (
+    <div ref={root} className="book-reader">
+      <div ref={compact} className="book-reader-select">
+        <select aria-label={t('Chapters')} value={active} onChange={event => scrollTo(event.target.value)}>
+          {texts.chapters.map(chapter => <option key={chapter.heading} value={chapter.heading}>{label(chapter.heading)}</option>)}
+        </select>
+      </div>
+      <nav className="playbook-chapters" aria-label={t('Chapters')}>
+        {texts.chapters.map(chapter => (
+          <button key={chapter.heading} aria-current={active === chapter.heading} onClick={() => scrollTo(chapter.heading)}>
+            <span>{label(chapter.heading)}</span>
+            {changedChapter(chapter) && <span className="playbook-changed" role="img" aria-label={t('Changed since the last version')} data-tip={t('Changed since the last version')} />}
+          </button>
+        ))}
+      </nav>
+      <div className="book-pages">
+        {texts.chapters.map(chapter => (
+          <section key={chapter.heading} data-chapter={chapter.heading} aria-label={label(chapter.heading)}>
+            <Chapter {...props} chapter={chapter} />
+          </section>
+        ))}
+        {onQuote && <QuoteSelection onQuote={onQuote} />}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The playbook: its chapters on the left, a dot on each changed since the playbook's last version, and the one chosen on
+ * the right, written in place, or its changes line by line; under Lessons, each lesson to promote or dismiss.
+ */
+export function PlaybookMd(props: ReaderProps) {
+  const { texts, mode, inLibrary, disabled, onDecide } = props;
+  const { t } = usePreferences();
+  const [chosen, setChosen] = useState(texts.chapters[0]?.heading ?? LESSONS);
   const [promoting, setPromoting] = useState<string | null>(null);
   const [problem, setProblem] = useState('');
   const fresh = texts.lessons.filter((lesson) => lesson.status === 'new').length;
   const chapter = texts.chapters.find((each) => each.heading === chosen);
   const label = (heading: string) => (CHAPTERS[heading] ? t(CHAPTERS[heading]) : heading);
-  const showRules = rules && chapter?.heading === 'House rules' && !chapter.text.replace(/<!--[\s\S]*?-->/g, '').split('\n').some(line => line.trim() && !/^\s*[-*]\s+\S/.test(line));
   const ruleChapters = texts.chapters.map((each) => each.heading);
   const choose = (heading: string) => {
     setChosen(heading);
-    setEditing(false);
-    setComparing(false);
     setPromoting(null);
   };
-  const dismiss = async (lesson: string) => {
+  const [filter, setFilter] = useState<PlaybookMdLesson['status']>('new');
+  const filters = [
+    { key: 'new', name: t('Awaiting review') },
+    { key: 'promoted', name: t('Adopted') },
+    { key: 'dismissed', name: t('Dismissed') },
+  ] as const;
+  const lessons = texts.lessons.filter(lesson => !mode || filter === lesson.status).reverse();
+  const decide = async (lesson: string, decision: Parameters<ReaderProps['onDecide']>[1]) => {
     setProblem('');
     try {
-      await onDecide(lesson, { dismiss: true });
+      await onDecide(lesson, decision);
     } catch (e) {
       setProblem(reason(e));
     }
@@ -264,9 +453,10 @@ export function PlaybookMd({ texts, rules, inLibrary, disabled, onWrite, onDecid
       : lesson.status === 'dismissed'
         ? t('Dismissed')
         : t('New');
+  if (mode === 'method') return <MethodReader {...props} />;
   return (
-    <div className="playbook-method">
-      <nav className="playbook-chapters" aria-label={t('Chapters')}>
+    <div className={mode === 'lessons' ? 'book-lessons' : 'playbook-method'}>
+      {!mode && <nav className="playbook-chapters" aria-label={t('Chapters')}>
         {texts.chapters.map((each) => (
           <button key={each.heading} aria-current={chosen === each.heading} onClick={() => choose(each.heading)}>
             <span>{label(each.heading)}</span>
@@ -280,79 +470,35 @@ export function PlaybookMd({ texts, rules, inLibrary, disabled, onWrite, onDecid
             {fresh > 0 && <span className="count">{fresh}</span>}
           </button>
         )}
-      </nav>
+      </nav>}
       <div className="playbook-chapter">
-        {chapter ? (
+        {chapter && mode !== 'lessons' ? <Chapter key={chapter.heading} {...props} chapter={chapter} /> : (
           <>
-            <div className="playbook-tab-head">
-              <p className="note">
-                {comparing
-                  ? texts.against !== undefined
-                    ? t('Its changes since version {0}.', { 0: texts.against })
-                    : t("Its changes since the playbook's last version.")
-                  : inLibrary
-                    ? t('Every agent follows it. You, or an agent in a film, may change it.')
-                    : t('Your changes go to your copy in My playbooks, made when a film first starts from this playbook.')}
-              </p>
-              <div className="playbook-chapter-tools">
-                {changedChapter(chapter) && !editing && (
-                  <button className="quiet" aria-pressed={comparing} onClick={() => setComparing(!comparing)}>
-                    {comparing ? t('Hide changes') : t('Show changes')}
+            {mode && texts.lessons.length > 0 && (
+              <div className="book-lesson-filters" role="group" aria-label={t('Lessons')}>
+                {filters.map(({ key, name }) => (
+                  <button key={key} type="button" aria-pressed={key === filter} disabled={!!promoting} onClick={() => { setFilter(key); setProblem(''); }}>
+                    {name}<span>{texts.lessons.filter(lesson => lesson.status === key).length}</span>
                   </button>
-                )}
-                {inLibrary && !editing && !showRules && (
-                  <button className="quiet" disabled={disabled} onClick={() => (setEditing(true), setComparing(false))}>
-                    <Pencil size={14} />
-                    {t('Edit')}
-                  </button>
-                )}
-              </div>
-            </div>
-            {comparing && chapter.previous !== undefined ? (
-              <pre className="playbook-diff" aria-label={t('Changes')}>
-                {lineDiff(chapter.previous, chapter.text).map((each, index) => (
-                  <div key={index} className={each.kind}>
-                    <span aria-hidden="true">{each.kind === 'added' ? '+' : each.kind === 'removed' ? '-' : ' '}</span>
-                    {each.line || ' '}
-                  </div>
                 ))}
-              </pre>
-            ) : editing ? (
-              <TextEditor
-                key={chapter.heading}
-                label={label(chapter.heading)}
-                text={chapter.text}
-                onSave={async (text) => {
-                  await onWrite(chapter.heading, text);
-                  setEditing(false);
-                }}
-                onCancel={() => setEditing(false)}
-              />
-            ) : showRules ? rules : chapter.text.replace(/<!--[\s\S]*?-->/g, '').trim() ? (
-              <div className="playbook-markdown">
-                <Markdown source={chapter.text} />
               </div>
-            ) : (
-              <p className="note">{t('Nothing written here yet.')}</p>
             )}
-          </>
-        ) : (
-          <>
-            <p className="note">{t('What your films learned, the newest first. New ones go to the agent at every turn until you promote one into a rule or dismiss it.')}</p>
+            {(!mode || filter === 'new') && lessons.length > 0 && <p className="note">{t('Only lessons you adopt become part of the method.')}</p>}
             {problem && (
               <p className="error" role="alert">
                 <SystemMessage text={problem} error />
               </p>
             )}
-            {texts.lessons.length ? (
+            {lessons.length ? (
               <ol className="playbook-lessons">
-                {[...texts.lessons].reverse().map((lesson) => (
+                {lessons.map((lesson) => (
                   <li key={lesson.heading} className={lesson.status === 'new' ? '' : 'decided'}>
                     <div className="playbook-lesson-head">
                       {lesson.changed && dot}
                       <strong>{lesson.heading}</strong>
-                      <span className={`playbook-tag ${lesson.status}`}>{status(lesson)}</span>
+                      {(!mode || lesson.status === 'promoted') && <span className={`playbook-tag ${lesson.status}`}>{status(lesson)}</span>}
                     </div>
+                    {mode && lesson.source && <span className="note">{t('From film “{0}”', { 0: lesson.source })}</span>}
                     {lesson.text.replace(SUGGESTED, '').trim() && (
                       <div className="playbook-markdown">
                         <Markdown source={lesson.text.replace(SUGGESTED, '').trim()} />
@@ -361,11 +507,16 @@ export function PlaybookMd({ texts, rules, inLibrary, disabled, onWrite, onDecid
                     {lesson.suggested && <p className="playbook-suggested">{t('Suggested rule: {0}', { 0: lesson.suggested })}</p>}
                     {inLibrary && lesson.status === 'new' && promoting !== lesson.heading && (
                       <div className="playbook-lesson-actions">
-                        <button className="quiet" disabled={disabled} onClick={() => setPromoting(lesson.heading)}>
+                        {mode && lesson.suggested && ruleChapters.includes('House rules') && (
+                          <button className="button" disabled={disabled || !!promoting} onClick={() => void decide(lesson.heading, { rule: lesson.suggested!, to: 'House rules' })}>
+                            {t('Adopt as a house rule')}
+                          </button>
+                        )}
+                        <button className="quiet" disabled={disabled || !!promoting} onClick={() => setPromoting(lesson.heading)}>
                           <ArrowRight size={14} />
-                          {t('Promote to a rule')}
+                          {mode ? t('Edit before adopting') : t('Promote to a rule')}
                         </button>
-                        <button className="quiet" disabled={disabled} onClick={() => void dismiss(lesson.heading)}>
+                        <button className="quiet" disabled={disabled || !!promoting} onClick={() => void decide(lesson.heading, { dismiss: true })}>
                           <X size={14} />
                           {t('Ignore')}
                         </button>
@@ -374,6 +525,7 @@ export function PlaybookMd({ texts, rules, inLibrary, disabled, onWrite, onDecid
                     {promoting === lesson.heading && (
                       <Promote
                         lesson={lesson}
+                        disabled={disabled}
                         chapters={ruleChapters}
                         onCancel={() => setPromoting(null)}
                         onPromote={async (rule, to) => {
@@ -386,7 +538,9 @@ export function PlaybookMd({ texts, rules, inLibrary, disabled, onWrite, onDecid
                 ))}
               </ol>
             ) : (
-              <p className="note">{t('No lessons yet: notes on what a film taught, kept here until one becomes a rule.')}</p>
+              <p className="note">{!texts.lessons.length
+                ? t('No lessons yet: notes on what a film taught, kept here until one becomes a rule.')
+                : filter === 'new' ? t('No lessons awaiting review.') : filter === 'promoted' ? t('No adopted lessons yet.') : t('No dismissed lessons.')}</p>
             )}
           </>
         )}
@@ -721,7 +875,7 @@ export function PlaybookPage({ playbook, films, disabled, notes, onBack, onUse, 
  * Sharing one of My playbooks: whether its House rules and lessons, the person's own, go with it (neither unless they
  * tick it), and the media its files lack, filled from the film its example plays where that film has them.
  */
-function ShareDialog({ folder, name, onClose }: { folder: string; name: string; onClose(): void }) {
+export function ShareDialog({ folder, name, onClose }: { folder: string; name: string; onClose(): void }) {
   const { t } = usePreferences();
   const [info, setInfo] = useState<ShareInfo | null>(null);
   const [rules, setRules] = useState(false);

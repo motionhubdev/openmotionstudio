@@ -1,6 +1,6 @@
 # Commands and skills in Studio
 
-> **Status:** Current · **Updated:** 2026-12-21
+> **Status:** Current · **Updated:** 2026-12-24
 
 How does Studio resolve a slash selection or a spoken request, and what may the agent do during that task?
 
@@ -21,7 +21,7 @@ Film stays in the base instructions. The [Skills page](skills.md) separates **My
 | --- | --- |
 | `/storyboard` | Timed shot outline in chat; no film edits. |
 | `/playbook-create` | `draft_playbook` presents a reusable draft for the person to review and save. |
-| `/playbook-update` | For a linked film, `add_rule` or `propose_change` presents the change for approval. |
+| `/playbook-update` | Also started by **Update the playbook** in the editor. Review a linked film without editing it. Propose only reusable changes with evidence via `add_rule` or `propose_change` for approval. Neither file edits nor `add_lesson` can substitute for approval. |
 | `/playbook-query` | Read the linked playbook and its available earlier films. Distinguish rules from precedent. |
 | `/motion-search` | Search MotionHub; no import. |
 | `/motion-use` | Resolve the target, import and apply the chosen motion, check and verify the film. Keep the downloaded original intact. |

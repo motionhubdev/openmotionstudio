@@ -15,7 +15,7 @@ import { homedir, hostname, tmpdir } from 'node:os';
 import { basename, dirname, join, normalize, posix, relative, resolve, sep } from 'node:path';
 import { FILM, FILM_MD, buildFilmOnce } from './film/film';
 import { NOTE_MAX_BYTES } from './history';
-import { CHECKLIST, HOUSE_RULES, LESSONS, PLAYBOOK_MD, chapterOf, editRule, PLAYBOOK_MD_BYTES, addLesson, houseRules, parsePlaybookMd, withLessonsOf, withoutRules, addRule, changedChapters, checkChapterName, lineChanges, ruleBullet, chapterBody, chapterTextProblem, decideLesson, removeRule, playbookMdIn, playbookMdPage, makerUpdated, withoutLessons, writeChapter, writePlaybookMd } from './playbook-md';
+import { CHECKLIST, HOUSE_RULES, LESSONS, PLAYBOOK_MD, chapterOf, editRule, PLAYBOOK_MD_BYTES, addLesson, houseRules, parsePlaybookMd, withLessonsOf, withoutRules, addRule, changedChapters, checkChapterName, lineChanges, ruleBullet, chapterBody, chapterTextProblem, decideLesson, removeRule, playbookMdIn, playbookMdPage, makerUpdated, withoutLessons, withoutLessonSources, writeChapter, writePlaybookMd } from './playbook-md';
 import { EPISODE_AV, PLACEHOLDER_TAG, isPlaceholder, mediaImports, missingMedia } from './film/series';
 import { ffmpegPath, runFfmpeg } from './media';
 import { CARRIED_PLAYBOOK, type PackedKind, packedFiles, tarOf, unpackedFiles } from './oms-file';
@@ -534,8 +534,8 @@ export async function undoPlaybookRule(folder: unknown, rule: unknown, library =
 }
 
 /** Adds a lesson to the playbook in `at` (playbook-md.ts addLesson): the person's note, read by no agent. */
-export function addPlaybookLesson(at: string, lesson: { title: string; text: string; rule?: string }, project = ''): Promise<PlaybookNow> {
-  return changePlaybook(at, `A lesson: ${lesson.title}`, ({ md }) => ({ md: addLesson(md, lesson) }), project);
+export function addPlaybookLesson(at: string, lesson: { title: string; text: string; rule?: string }, project = '', title = project): Promise<PlaybookNow> {
+  return changePlaybook(at, `A lesson: ${lesson.title}`, ({ md }) => ({ md: addLesson(md, lesson, title) }), project);
 }
 
 /**
@@ -1575,7 +1575,7 @@ export async function packPlaybook(folder: string, choice: Partial<ShareChoice> 
   const { origin: _origin, history: _history, updated: _updated, coverChosen: _chosen, example: _example, ...kept } = raw;
   const id = TRAVELLING_ID.test(String(kept.id ?? '')) ? String(kept.id) : playbookSlug(String(kept.name ?? 'playbook')).replace(/[^a-z0-9-]/g, '') || 'playbook';
   let md = await playbookMdOf(folder);
-  if (!choice.lessons) md = withoutLessons(md);
+  md = choice.lessons ? withoutLessonSources(md) : withoutLessons(md);
   if (!choice.rules) md = withoutRules(md);
   const missing = await unkeptMedia(folder);
   const filled: [string, Buffer][] = [];
@@ -1844,7 +1844,7 @@ export function playbookWriters(
     },
     addLesson: async (lesson) => {
       const film = await found();
-      await addPlaybookLesson(film.folder, lesson, project);
+      await addPlaybookLesson(film.folder, lesson, project, await readTitle(dir));
       return `Kept as a lesson in "${film.playbook.name}" for the person, who decides on its page whether it becomes a rule. No agent reads it until then.`;
     },
   };

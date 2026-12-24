@@ -36,19 +36,23 @@ without its cover being taken again. A change to `PLAYBOOK.md` alone needs no ne
 
 ## The example
 
-A playbook's page plays its example, the film `exampleSource` picks (below), built with the Studio's bundler (`buildFilmOnce`) into a
-numbered folder under one `oms-example-*` folder in the system's temp, and served on Home's `oms-preview:` scheme
-(`servePreview` with the workspace's `exampleDir` and `exampleOutput`), where the page plays it in a sandboxed frame as
-the editor plays a film. A built-in playbook builds from a copy in that folder, since the bundler cannot read the app's
-archive; a playbook in My playbooks builds in place and is never written. Only the newest example asked for is served,
-and the folders of the one before it go; the whole folder goes with Home's session.
+Home and the editor's Overview play the example `exampleSource` picks below. Related films can request a particular
+film with `playbookExample(source, path)`: the main process checks it is a library film made from this playbook.
+If the requested film fails to build, the preview reports the failure rather than silently showing another film.
+
+Each workspace builds with `buildFilmOnce` into a numbered folder under its own temporary `oms-example-*` root.
+A built-in playbook builds from a copy because the bundler cannot read the app archive. No build writes the playbook.
+`servePreview` serves the project on `oms-preview://film` and the latest example on `oms-preview://example-<key>`
+in the same session. Sandboxed frames may not fetch across these hosts. A new example gets a new host, so a stale
+frame cannot read the next film's assets. Superseded builds are discarded and the workspace removes its temporary
+root when disposed.
 
 `exampleSource` decides what plays (ADR 0055): for a playbook in My playbooks with films, the film set as its example
 (`example` in its `playbook.json`, a path on this computer, set by `setPlaybookExample` under the playbook's lock and
 starting no version) while it is in the library and has every media file its code names, else the newest such film;
 with none, and for a built-in or just-downloaded playbook, its own `files/`, which play without the media they lack or
 leave to each film (`missingMedia`, `leave`), and the page names what it lacks; a film that does not build gives way to
-the playbook's own files. Its Films tab sets the example.
+the playbook's own files. Choose the example on Home or in the editor.
 
 **My playbooks**, `~/.oms/playbooks/<folder>/` (`OMS_PLAYBOOKS_DIR`): the same, plus `origin` (`{ from: builtin |
 catalog | mine, id, version }`), `updated` and `history` in `playbook.json`; in `PLAYBOOK.md` whatever the person
@@ -69,11 +73,12 @@ writes there is the project's file and goes nowhere. Its chapters are `## `
 headings with fixed English names, shown translated: **Brief** (作品要求), **Inputs** (每个视频的素材: what each
 film brings of its own and where it goes), **Structure** (结构), **Craft** (制作技巧),
 **Checklist** (检查清单), **House rules** (我的规则) and **Lessons** (经验记录), the person's notes, given to no
-agent: an entry `### YYYY-MM-DD — what was learned`, ending with `Suggested rule: …` where it should become a rule. A lesson is new
-until the person decides on the playbook's page: a line `Status: promoted to <chapter>` or `Status: dismissed` goes
-under its heading, and a promoted one's rule is a bullet at the end of the chapter they choose. Any other `## ` chapter
-sits after Craft. The person writes any chapter on the page; an agent in a film suggests the words where the film
-shows one is wrong, and does not write the playbook. A heading inside fenced code is not a chapter.
+agent. Each lesson has a unique `### ` heading and may end with `Suggested rule: …`. The main process records the
+film's display title at the time of writing (folder name if untitled) in an optional `OMS-Source: ` line immediately
+under that heading. The reader returns it as `PlaybookMdLesson.source`, not body text. It never infers a source from
+old prose or accepts an absolute path as the label. Deciding a lesson in the editor or on Home adds a line
+`Status: promoted to <chapter>` or `Status: dismissed` after that metadata, preserving the source. Promotion appends
+a bullet to the selected chapter. Other `## ` chapters sit after Craft. A heading in fenced code is not a chapter.
 
 `parsePlaybookMd` and `writtenPlaybookMd` read and write it, and the rest are what each step does with it:
 `playbookMdPage` (the page's chapters, each with its text at the last version, and its lessons, with which changed
@@ -198,8 +203,10 @@ The tools (`agent/tools.ts`, offered to the built-in agent only for a film of a 
 - `add_lesson { title, text, rule? }`: the person's note under Lessons, asking nothing; a line that reads as a heading,
   a fence or a lesson's state is quoted, and no agent reads a lesson until the person promotes it.
 - `checklist { items: [{ item, ok, note? }] }`: the agent records its check of each item when it finishes the film.
-  The export dialog reads these findings, not manual approvals. A recheck requests new findings without edits;
-  a request for fixes names only the items the person selected. Neither request exports the film.
+  The Checklist chapter and export dialog read the same revision-specific findings, not manual approvals. The
+  chapter preserves surrounding prose. Findings carry no structured time, so the reader does not infer a seek
+  position from evidence text. A recheck requests new findings without edits; only Export offers to request fixes
+  for selected items. Neither request exports the film.
 - `draft_playbook { name?, summary, markdown, keep?, leave?, needs? }`: offered to every agent, with or without a
   playbook; puts the draft on its card (above) and saves nothing. Unnamed, the playbook takes the film's title
   (`film.md`'s first heading), else its folder's name. `oms playbook save <folder> --name … --markdown
@@ -210,21 +217,27 @@ The tools (`agent/tools.ts`, offered to the built-in agent only for a film of a 
 ## The editor's Playbook tab (`playbook-tab.tsx`)
 
 Without a link, **Tools → Playbook** opens a draft request that needs a working preview. With a link, Playbook
-stays second after Video editor; its tooltip identifies the book and version. `playbookTexts` feeds the same
-`PlaybookMd` as Home, with `writePlaybookMdChapter` and `decideLesson` available for a copy in My playbooks.
-`workspace`'s `filmPlaybookTab` supplies the name and version; House rules, each the person can edit or
-remove and a new one they can add (`editPlaybookRule`, through `changePlaybook`; a rule changed since the tab read it is
-refused, not overwritten), with this film's contributions highlighted; needs and their status; earlier films by name
-and what each settled; and this film's `film.md`. The tab also offers cover replacement and, for a maker's playbook,
-**Save as a playbook of my own**. The change indicator compares the version, `updated`, latest history note and rules
-with the last visit. The editor checks again on focus and at turn end.
+stays second after Video editor; its tooltip identifies the book and version. The change indicator compares the
+version, `updated`, latest history note and rules with the last visit. The editor checks again on focus and at turn end.
+
+- Overview combines the [example](#the-example), Inputs, per-film folders, checked needs, rules, earlier films and
+  this film's read-only `film.md`. Leaving a preview removes its player, not the project's editing state.
+- Production method and Lessons share `playbookTexts`, `writePlaybookMdChapter` and `decideLesson` with Home.
+  The editor keeps the reader and its drafts mounted across workspace switches for the same playbook. House rules
+  use `editPlaybookRule` through `changePlaybook`; a rule changed since it was read is refused, not overwritten.
+- A quoted chapter or passage stays in `ComposerDraft.quotes` until removed or sent. On send, each excerpt is
+  appended as a labeled block quote, so queued and direct messages carry the same text. **Update the playbook**
+  starts a separate `playbook-update` review, not a send of the draft. Changes use the approval cards above.
+- Related films previews a library film or opens its editor. Version history compares chapter text with retained
+  versions and restores through `revertPlaybook`. The header menu groups example, cover, sharing and save-as actions.
 
 ## `.omp`
 
 A gzipped ustar tar, packed the same way as a `.oms` (`tarOf` in `oms-file.ts`): `playbook.json` without `origin`,
 `history`, `updated`, `coverChosen` and `example`, then `PLAYBOOK.md`, then `cover.jpg`, then `files/` sorted, and never
 `versions/`; `packPlaybook` refuses a playbook with no cover. The person's House rules and lessons go only when they
-tick them (`choice.rules`, `choice.lessons`); without them House rules keeps only its comments. A playbook whose `files/` name
+tick them (`choice.rules`, `choice.lessons`); without them House rules keeps only its comments. Even when lessons
+are included, `withoutLessonSources` strips their local source metadata, also for a `.omp` carried inside a film. A playbook whose `files/` name
 media they lack, outside what it leaves, is refused (`sharing` lists them first), unless the person fills them from
 the film its example plays, which goes into the pack only (ADR 0055). It is at most 24 MiB
 packed (`packPlaybook` names the largest files when it is over), and at most 64 MiB and 2,000 files unpacked.

@@ -1,0 +1,36 @@
+.book-overview {
+  container: overview / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+  color: var(--text2);
+}
+.book-overview :is(h3, p) { margin: 0; }
+.book-overview h3 { color: var(--text); font-size: 15px; line-height: 1.4; }
+.bo-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 24px;
+}
+.bo-hero .playbook-stage:not(:fullscreen) .playbook-picture { max-height: 42vh; }
+.bo-about, .bo-section { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.bo-about { align-items: flex-start; }
+.bo-about h3 { font-size: 18px; }
+.bo-about .button { margin-top: 6px; }
+.bo-section { padding-top: 18px; border-top: 1px solid var(--line); }
+.bo-heading, .bo-line { display: flex; gap: 8px; align-items: center; }
+.bo-heading { justify-content: space-between; flex-wrap: wrap; }
+.bo-line > svg { flex: none; color: var(--muted); }
+.bo-line > .bo-ready { color: var(--good); }
+.bo-line > :is(.note, .quiet) { flex: none; margin-left: auto; }
+.bo-section .markdown ul { list-style: disc; }
+@container overview (max-width: 660px) {
+  .bo-hero { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .bo-about { gap: 6px; }
+}
+@container (max-width: 290px) {
+  .bo-hero .playbook-stage .timecode { display: none; }
+}

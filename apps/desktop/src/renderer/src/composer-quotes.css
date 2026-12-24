@@ -1,0 +1,35 @@
+.composer-quotes {
+  display: grid;
+  gap: 4px;
+  max-height: 16vh;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+.composer-quotes li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: start;
+  padding: 3px 4px 3px 8px;
+  background: var(--s2);
+  border-radius: var(--r-control);
+}
+.composer-quotes li > svg { margin-top: 5px; color: var(--muted); }
+.composer-quotes summary {
+  cursor: pointer;
+  line-height: 24px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  list-style-position: inside;
+}
+.composer-quotes p {
+  margin: 2px 0 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  user-select: text;
+}

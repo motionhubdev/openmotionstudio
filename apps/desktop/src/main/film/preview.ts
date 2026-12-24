@@ -23,20 +23,23 @@ export const PREVIEW_URL = `${SCHEME}://film/`;
 
 const FILM_ORIGIN = `${SCHEME}://film`;
 
-const onFilm = (url: string | undefined) => {
+const filmHost = (url: string | undefined) => {
   try {
-    if (url === undefined) return false;
+    if (url === undefined) return null;
     // by protocol and host: URL gives a scheme it does not know the origin 'null'
     const { protocol, host } = new URL(url);
-    return protocol === `${SCHEME}:` && host === 'film';
+    return protocol === `${SCHEME}:` && (host === 'film' || /^example-[0-9]+$/.test(host)) ? host : null;
   } catch {
-    return false;
+    return null;
   }
 };
 
 /** Whether a frame on `from`, or started by a frame on `by`, may go to `to`: a film never leaves its own host. */
 export function filmMayNavigate(to: string, from?: string, by?: string): boolean {
-  return onFilm(to) || (!onFilm(from) && !onFilm(by));
+  const target = filmHost(to);
+  const current = filmHost(from);
+  const initiator = filmHost(by);
+  return (!current || current === target) && (!initiator || initiator === target);
 }
 
 /** Holds every film frame in `contents` to its own host, which the policy alone cannot: it does not cover navigation. */
@@ -74,12 +77,17 @@ function respond(body: string | Buffer, type: string, policy = filmPolicy(FILM_O
 }
 
 /**
- * Serves the film in the folder `film()` names (none while no film is open), built into `output(dir)`, on `session`'s
- * oms-preview: scheme: an editor's project, or on Home a playbook's example (built where the playbook is never written).
+ * An editor project and an example may play in one session. Each example has its own host, so an old frame
+ * cannot request the new example's assets and neither can reach the editor's project.
  */
-export function servePreview(session: Session, film: () => string | null, output: (dir: string) => string = buildDir): void {
+export function servePreview(session: Session, film: () => string | null, example: () => { dir: string; output: string; key: number } | null): void {
   session.protocol.handle(SCHEME, async (request) => {
     const url = new URL(request.url);
+    const shown = example();
+    if (shown && url.host === `example-${shown.key}`) {
+      const found = await filmFile(shown.dir, shown.output, studioScripts(), url.pathname);
+      return found ? respond(found.body, found.type, filmPolicy(`${SCHEME}://${url.host}`)) : new Response('Not found', { status: 404 });
+    }
     const dir = film();
     if (!dir) return new Response('Not found', { status: 404 });
     if (url.host === 'catalogue') {
@@ -95,7 +103,7 @@ export function servePreview(session: Session, film: () => string | null, output
     // A picture of the conversation, for the Studio's own panel (ADR 0066): a film's page cannot reach this host either.
     if (url.host === PICTURE_HOST) return pictureResponse(dir, url.pathname);
     if (url.host !== 'film') return new Response('Not found', { status: 404 });
-    const found = await filmFile(dir, output(dir), studioScripts(), url.pathname);
+    const found = await filmFile(dir, buildDir(dir), studioScripts(), url.pathname);
     if (found) return respond(found.body, found.type);
     return new Response('Not found', { status: 404 });
   });

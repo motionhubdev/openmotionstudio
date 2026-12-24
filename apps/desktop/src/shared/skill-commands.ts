@@ -16,7 +16,13 @@ export function matchCommands<T extends SkillCommand>(commands: T[], query: stri
 
 /** Keep the source out of the visible text. An old personal skill may share a name with a new built-in. */
 export interface TaskCommand { key: string; version?: string }
-export interface ComposerDraft { text: string; task?: TaskCommand; literal?: boolean }
+export interface ComposerDraft {
+  text: string;
+  task?: TaskCommand;
+  literal?: boolean;
+  /** Composer-only excerpts. The queue and the agent receive the same complete message text. */
+  quotes?: { heading: string; text: string }[];
+}
 export const commandId = (key: string) => key.replace(/^builtin:/, '');
 export const builtinTask = (id: string): TaskCommand => ({ key: 'builtin:' + id });
 export const officialTask = (c: SkillCommand): TaskCommand => ({ key: c.id, version: c.current });

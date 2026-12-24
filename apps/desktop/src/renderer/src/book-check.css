@@ -1,0 +1,14 @@
+.book-check {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 10px 16px;
+  container-type: inline-size;
+}
+.book-check > * { grid-column: 1 / -1; }
+.book-check .checklist-item { padding-top: 10px; font-size: inherit; }
+.book-check .checklist-item > span { padding-top: 2px; }
+.book-check .checklist-item .markdown > p { margin: 0; }
+.book-check .checklist-item .note { line-height: 1.5; }
+@container (max-width: 380px) {
+  .book-check .checklist-item { grid-template-columns: minmax(0, 1fr); row-gap: 4px; }
+}

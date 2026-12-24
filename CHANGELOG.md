@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-24 — Review a film and improve its playbook in the editor
+
+- **What:** Play an example, see what to prepare, read the full method and quote a passage in chat. Check the current film without editing it, or ask the assistant to suggest reusable changes for approval. Review lessons, preview related films and compare or restore saved versions. New lessons can show their source film locally; sharing omits that label even when lessons are included.
+- **Why:** Check what applies to this film and decide what should carry over to the next one without leaving the project.
+- **Breaking:** None
+- **Upgrade:** Nothing. Existing lessons without a recorded source stay unlabeled.
+- **Refs:** [Playbooks in the editor](docs/prd/playbooks.md#in-the-editor), [Playbook files](docs/tech/playbook-files.md#the-example)
+
 ## 2026-12-24 — Keep the film’s playbook beside Video editor
 
 - **What:** A linked playbook stays in the second tab. Hover to see its name and version, or open it to read the method, edit chapters and review lessons without leaving the project. For a film without a playbook, choose Tools → Playbook or accept a one-time offer after verification or export. Review the draft before saving. The assistant follows the newly linked playbook on the next turn.

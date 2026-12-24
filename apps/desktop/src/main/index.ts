@@ -383,7 +383,7 @@ async function editorFor(project: Project, brief: Editor['brief'] = null): Promi
   entry = { project, view, workspace, host: null, ready: Promise.resolve(), openedAt: Date.now(), brief };
   editors.set(key, entry); surfaces.set(view.webContents.id, workspace);
   secure(view.webContents);
-  servePreview(view.webContents.session, workspace.previewSource);
+  servePreview(view.webContents.session, workspace.previewSource, workspace.exampleSource);
   guardPermissions(view.webContents.session, devServer());
   entry.ready = (async () => {
     await workspace.open(project);
@@ -585,7 +585,7 @@ async function createMain(): Promise<void> {
   homeWorkspace = createWorkspace(mainWindow, changed);
   surfaces.set(mainWindow.webContents.id, homeWorkspace);
   secure(mainWindow.webContents);
-  servePreview(mainWindow.webContents.session, homeWorkspace.exampleDir, homeWorkspace.exampleOutput);
+  servePreview(mainWindow.webContents.session, homeWorkspace.previewSource, homeWorkspace.exampleSource);
   guardPermissions(mainWindow.webContents.session, devServer());
   let explainingClose = false;
   mainWindow.on('close', (event) => {

@@ -144,7 +144,8 @@ a path: the playbook lives outside the project, where no agent's own file tools 
   still merges chapter by chapter against `PLAYBOOK.maker.md` (`makerUpdated`, unchanged), as a version of its own.
 - `packPlaybook(folder, { rules, lessons })`: `.omp`, a gzipped ustar as today, with `playbook.json` without `example`,
   `history`, `updated` and `coverChosen`, and `PLAYBOOK.md` without `## Lessons` unless `lessons`, without
-  `## House rules` unless `rules`. It refuses a playbook whose `files/` name media they lack (`missingMedia`, outside
+  House rules content unless `rules`. Local lesson source labels never travel, even with `lessons` enabled.
+  It refuses a playbook whose `files/` name media they lack (`missingMedia`, outside
   `leave`); the page first offers to fill them from the example film, into the pack only. Built without the
   `buildFilmOnce` check: a playbook whose code is broken shares as it plays here ([ADR 0055](../adr/0055-a-playbooks-example-is-a-whole-film-made-from-it.md)).
 - The catalog moves to `https://openmotion.studio/playbooks/index.json`, `{ playbooks: [...] }`
@@ -221,10 +222,12 @@ part of the plan for the least: a chapter is edited by hand on the page, and a f
   a successful turn that verifies the film. Showing the offer, showing the export offer or receiving a draft sets
   the same per-project `oms.playbook-offered` record, so neither offer repeats.
 - **The Playbook workspace** (`playbook-tab.tsx`) is pinned second once linked. Its tooltip gives the name and
-  version; a dot marks changes since the last visit. It shares Home's `PlaybookMd` for chapters and lesson decisions,
-  and shows this film's `film.md` (read-only), editable House rules with this film's contributions highlighted,
-  needs and their state, and earlier films by name and what they settled. Opening a film from Home uses the
-  project's own editor, not a second read-only view.
+  version; a dot marks changes since the last visit. Overview shows the example, preparation and film notes.
+  Production method and Lessons reuse Home's chapter edits and lesson decisions. The continuous reader keeps
+  drafts across workspace switches, quotes passages into chat and checks the current cut without editing. Related films
+  previews on an [isolated host](playbook-files.md#the-example) or opens the film in its own editor. Version history
+  compares and restores retained versions. **Update the playbook** asks for a `playbook-update` review of reusable
+  changes, not a new copy of this film's files.
 - **The cards** in the conversation: `add_rule` and `propose_change` approvals, Undo notices, and the conflict question,
   which is `ask_person`.
 - **Export** (`export-dialog.tsx`): each item shows the agent's result for this cut (unchecked, failed or passed).
@@ -269,7 +272,7 @@ released Studio reads it (templates came after v0.3.0), and its `index.json` is 
   bubblewrap a `--bind` after the `keep` `--ro-bind`s. Claude Code's sandbox denies writes by path, so it is given
   `.oms/`'s other entries instead of `.oms/` whole. History skips `.oms/` (`history.ts`), including research notes in
   `.oms/scratch/` and read-only GitHub repositories in `.oms/repos/` (ADR 0060). The film skill distinguishes them.
-- **Sharing** leaves out Lessons, and House rules unless asked (`packPlaybook`).
+- **Sharing** leaves out Lessons and House rules unless asked, and always removes local lesson source labels (`packPlaybook`).
 
 ## Order of work
 
@@ -282,7 +285,7 @@ The plan's slices, in the order that keeps each one's code from being written tw
 | 2 | **The next film** (built) | `playbookSection` from the playbook's folder (a session's snapshot and each turn's changes), no project copy, the opening notice, `read_playbook`, `start_from_film`, needs met or missing | the loop's first half |
 | 3 | **Rules at the moment** (built) | `changePlaybook` with its lock, versions by day, `add_rule` and Undo, `propose_change`, `add_lesson`; carry-back removed | the loop's second half, and the first writers that run at once |
 | 4 | **A film becomes a playbook** (built; several films later) | `draftFor`, `inferNeeds`, `draft_playbook`, the draft panel, `savePlaybook`, several films, `takeForm`, the export offers | needs slice 3's writers |
-| 5 | **The editor and the page** (built) | the Playbook workspace, `checklist` at export, the example, versions on the page, sharing without lessons | needs slice 3's versions |
+| 5 | **The editor and the page** (built) | the Playbook workspace, `checklist` in the reader and at export, examples, versions, sharing without lessons by default | needs slice 3's versions |
 | 6 | **Another computer** (built) | the film file's two `.oms/` entries, install by id, attaching later | needs slice 1's id |
 
 Each is one branch and pull request, passes the gate on three platforms, and carries its CHANGELOG entry and its

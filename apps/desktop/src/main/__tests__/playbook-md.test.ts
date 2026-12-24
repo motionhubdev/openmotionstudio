@@ -170,6 +170,15 @@ describe('a playbook', () => {
     expect(removeRule(BOOK, bullet)).toBeNull();
   });
 
+  it('never infers a source from prose or records a project path in a lesson', () => {
+    const lesson = { title: 'Pace', text: 'OMS-Source: not a film title' };
+    const old = addLesson(BOOK, lesson);
+    expect(parsePlaybookMd(old).lessons.at(-1)).not.toHaveProperty('source');
+    for (const path of ['/home/private', 'C:\\Users\\private', '\\\\server\\private', 'file:///private', 'Name\n## Brief']) {
+      expect(addLesson(BOOK, lesson, path)).toBe(old);
+    }
+  });
+
   it('adds a lesson under a heading of its own, and keeps its text from reading as a chapter or a state', () => {
     const once = addLesson(BOOK, { title: 'Hold the last word a bar', text: 'Again.', rule: 'Hold it.' });
     const twice = addLesson(once, { title: 'Hold the last word a bar', text: 'And again.' });

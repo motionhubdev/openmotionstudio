@@ -1222,7 +1222,7 @@ export interface PlaybookEntry extends Omit<Playbook, 'place'> {
 export type PlaybookSource = { from: 'builtin'; id: string } | { folder: string };
 
 /**
- * A playbook's example, built to play on Home's oms-preview: scheme: the playbook's own film, or a film made from it
+ * A playbook's example, built on its own oms-preview: host: the playbook's own film, or a film made from it
  * (`film`, its name), when the person asked for that one or the playbook's own files name media they leave to each
  * episode (`unmet`). `key` tells one build from the next.
  */
@@ -1248,6 +1248,8 @@ export interface PlaybookMdLesson {
   text: string;
   status: 'new' | 'promoted' | 'dismissed';
   to?: string;
+  /** Local display name of the film when the lesson was recorded, never its path. */
+  source?: string;
   /** The rule its film's agent suggests it becomes. */
   suggested?: string;
   /** It was added, or decided, since the playbook's last version. */
@@ -1302,7 +1304,7 @@ export interface PlaybookStatus {
   /** What it needs, each met or missing on this computer; null for an app, which the Studio does not look for. */
   needs: { need: PlaybookNeed; met: boolean | null }[];
   /** The other films made from it in the library, the newest first, with what each settled. */
-  films: { name: string; settled: string }[];
+  films: { path: string; name: string; settled: string }[];
   /** Its lessons the person has not decided on yet. */
   lessons: number;
   /** This film's film.md, which its agent keeps. */
@@ -1599,10 +1601,10 @@ export interface StudioApi {
   /** The open film's playbook's Checklist, with the agent's last check of each item. */
   filmChecklist(): Promise<ChecklistItem[]>;
   /**
-   * Builds a playbook's example to play on Home's preview scheme: the film set as its example, else the newest whole
-   * film made from it, else its own files (exampleSource). Home only.
+   * Builds a selected library film from this playbook or its example: the film set as its example, else the newest whole
+   * film made from it, else its own files (exampleSource). A selected film never falls back to a different one.
    */
-  playbookExample(source: PlaybookSource): Promise<PlaybookExample>;
+  playbookExample(source: PlaybookSource, film?: string): Promise<PlaybookExample>;
   /** Sets the cover of one of My playbooks; null when the person did not pick a picture. Home only. */
   setPlaybookCover(folder: string, from: CoverSource): Promise<Playbook | null>;
   /**

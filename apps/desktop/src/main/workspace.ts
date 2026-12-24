@@ -1024,13 +1024,11 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   /** The folder whose film the preview scheme serves, while one is open. */
   const previewSource = (): string | null => (open?.project.film ? open.project.path : null);
 
-  // Home's playbook example (ADR 0055): the film exampleSource picks, a film made from it or its own files, built into a folder of the
-  // Studio's own in the system's temp (a playbook is never written to build it) and served on Home's oms-preview: scheme.
+  // A playbook example (ADR 0055): the film exampleSource picks, a film made from it or its own files, built into a folder of the
+  // Studio's own in the system's temp (a playbook is never written to build it) and served on a unique oms-preview: host.
   let example: { dir: string; output: string; key: number; folder?: string } | null = null;
   let examples = 0;
   let exampleRoot: Promise<string> | null = null;
-  const exampleDir = (): string | null => example?.dir ?? null;
-  const exampleOutput = (): string => example?.output ?? '';
   /** The films in the library made from playbook `folder`, the most recently opened first. */
   const filmsFrom = async (folder: string) =>
     (await projectLibrary(libraryFile())).filter((p) => !p.missing && p.origin?.folder === folder).sort((a, b) => b.lastOpened - a.lastOpened);
@@ -1794,7 +1792,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       ...status,
       rules: status.rules.map(({ text }) => ({ text, lit: added.has(text) })),
       needs: playbook.needs.map((need) => ({ need, met: need.kind === 'app' || !missing ? null : !missing.includes(need) })),
-      films: films.map(({ name, settled }) => ({ name, settled })),
+      films: films.map(({ dir, name, settled }) => ({ path: dir, name, settled })),
     };
   }
 
@@ -2494,13 +2492,15 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       return entry.origin.from === 'builtin' ? updateFromBuiltin(entry.origin.id) : downloadPlaybook(entry.origin.id, app.getVersion());
     });
 
-    handle(CHANNELS.playbookExample, async (_event, raw: unknown) => {
+    handle(CHANNELS.playbookExample, async (_event, raw: unknown, requested: unknown) => {
       const source = playbookSource(raw);
-      const films = 'folder' in source ? await filmsFrom(source.folder) : [];
       const key = ++examples;
+      const films = 'folder' in source ? await filmsFrom(source.folder) : [];
+      const path = requested === undefined ? undefined : await libraryFilm(requested);
+      if (path && !films.some(film => film.path === path && film.film)) throw new Error('That film was not made from this playbook.');
       exampleRoot ??= mkdtemp(join(tmpdir(), 'oms-example-'));
       const root = await exampleRoot;
-      let chosen = await exampleSource(source, films.map((p) => p.path));
+      let chosen = path ? { dir: path, film: path, unmet: [] } : await exampleSource(source, films.map((p) => p.path));
       // A built-in playbook is read from the app's archive, which the bundler cannot read: it builds from a copy.
       if ('from' in source) {
         const copy = join(root, `${key}-files`);
@@ -2510,7 +2510,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       const output = join(root, String(key));
       let build = await buildFilmOnce(chosen.dir, output);
       // A film of the playbook that no longer builds gives way to the playbook's own files, as they are.
-      if (!build.ok && chosen.film) {
+      if (!path && !build.ok && chosen.film) {
         const own = await exampleSource(source, []);
         await rm(output, { recursive: true, force: true });
         const again = await buildFilmOnce(own.dir, output);
@@ -2524,6 +2524,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         const before = example;
         example = { dir: chosen.dir, output, key, ...('folder' in source ? { folder: source.folder } : {}) };
         if (before) for (const name of [String(before.key), `${before.key}-files`]) await rm(join(root, name), { recursive: true, force: true });
+      } else {
+        for (const name of [String(key), `${key}-files`]) await rm(join(root, name), { recursive: true, force: true });
       }
       const name = chosen.film ? films.find((p) => p.path === chosen.film)?.name : undefined;
       return { build, key, ...(name ? { film: name } : {}), unmet: chosen.unmet };
@@ -3543,8 +3545,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     open: use,
     close: closeOpen,
     previewSource,
-    exampleDir,
-    exampleOutput,
+    exampleSource: () => example,
     project: () => open?.project ?? null,
     exportSnapshot: (): ExportSnapshot | null => open && exported
       ? { dir: open.project.path, exported, exportedFilm: open.exportedFilm } : null,
