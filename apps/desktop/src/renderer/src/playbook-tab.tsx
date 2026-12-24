@@ -1,5 +1,6 @@
 // The film keeps its reader and unsaved edits between workspaces, but never plays two previews at once.
-import { BookOpen, Check, Ellipsis, Minimize2, Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react';
+import { WorkspaceTitle } from './workspace-nav';
+import { Check, Ellipsis, Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import { Activity, useEffect, useRef, useState } from 'react';
 import { BookCheck, type BookCheckProps } from './book-check';
 import { BookOverview } from './book-overview';
@@ -15,7 +16,7 @@ const ruleText = (line: string) => line.replace(/^\s*[-*]\s+/, '');
 
 type Page = 'overview' | 'method' | 'lessons' | 'films' | 'history';
 
-export function PlaybookTab({ visible, status, disabled, check, onChanged, onCover, onExample, onSaveAsOwn, onBack, onSettings, onQuote, onUpdate }: {
+export function PlaybookTab({ visible, status, disabled, check, onChanged, onCover, onExample, onSaveAsOwn, onSettings, onQuote, onUpdate }: {
   visible: boolean;
   status: PlaybookStatus;
   disabled: boolean;
@@ -24,7 +25,6 @@ export function PlaybookTab({ visible, status, disabled, check, onChanged, onCov
   onCover(): void;
   onExample(): void;
   onSaveAsOwn(): void;
-  onBack(): void;
   onSettings(): void;
   onQuote(heading: string, text: string): void;
   onUpdate(): void;
@@ -162,8 +162,8 @@ export function PlaybookTab({ visible, status, disabled, check, onChanged, onCov
   return (
     <div className="playbook-side">
       <header className="book-head">
-        <BookOpen size={18} />
-        <h2 className="verbatim" data-tip={name}>{name}</h2>
+        <WorkspaceTitle id="playbook" />
+        <span className="book-name verbatim" data-tip={name}>{name}</span>
         <span className="mono">{`v${playbook.version}`}</span>
         <button type="button" className="button book-update" disabled={off} onClick={onUpdate} data-tip={t('Review suggested changes before saving')}>
           <Sparkles size={14} />{t('Update the playbook')}
@@ -187,7 +187,6 @@ export function PlaybookTab({ visible, status, disabled, check, onChanged, onCov
             {actions.map(({ label, run }) => <button type="button" role="menuitem" key={label} onClick={() => { setMenu(false); run(); }}>{label}</button>)}
           </div>}
         </div>
-        <button type="button" className="icon-button" aria-label={t('Back to the picture')} data-tip={t('Back to the picture')} onClick={onBack}><Minimize2 size={15} /></button>
       </header>
       <nav className="book-nav" aria-label={t('Playbook')}>
         {(Object.keys(pages) as Page[]).map(id => (

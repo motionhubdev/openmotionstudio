@@ -453,7 +453,6 @@ export const zh: Record<string, string> = {
   "Code": "代码",
   "code": "代码",
   "Show its code": "查看代码",
-  "Back to the picture": "返回画面",
   "Picture": "画面",
   "{0} lines": "{0} 行",
   "Add these lines to your message": "把这几行添加到消息",

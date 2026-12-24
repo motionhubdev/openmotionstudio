@@ -5,7 +5,8 @@
 // first, then takes the motion if needed and asks the agent to restyle the film with it.
 
 import { SystemMessage, Translated, usePreferences } from './preferences';
-import { ArrowLeft, Loader, Search, Trash2, X } from 'lucide-react';
+import { WorkspaceTitle } from './workspace-nav';
+import { Loader, Search, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CatalogueMotion, MotionDetail, ProjectMotion } from '../../shared/api';
 import { RetryNotice, useCatalogue } from './catalogue';
@@ -90,7 +91,6 @@ export function MotionLibrary({
   /** Whether the agent can take a message now, which applying a motion sends. */
   canAsk: boolean;
   onAsk(text: string): void;
-  /** Back to the picture. */
   onClose(): void;
 }) {
   const { t: tr } = usePreferences();
@@ -238,13 +238,7 @@ export function MotionLibrary({
   return (
     <div className="centre-view centre-wide motion-library">
       <div className="library-head">
-        <button type="button" className="button quiet" onClick={onClose} data-tip={tr("Back to the picture")} data-key="Esc">
-          <ArrowLeft size={14} />
-          {tr("Picture")}
-        </button>
-        <h2>
-          <Translated text="Motions" />
-        </h2>
+        <WorkspaceTitle id="motions" />
         <label className="library-search">
           <Search size={14} />
           <input

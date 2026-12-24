@@ -29,6 +29,11 @@ export function useWorkspaceLabels(): Record<Workspace, string> {
   };
 }
 
+export function WorkspaceTitle({ id }: { id: Exclude<Workspace, 'edit'> }) {
+  const labels = useWorkspaceLabels();
+  return <h2 className="workspace-title">{labels[id]}</h2>;
+}
+
 export function WorkspaceNav({ active, fixed, playbook, tabs, available, activity, recording, failed, pending, onOpen, onClose }: Props) {
   const { t } = usePreferences();
   const labels = useWorkspaceLabels();

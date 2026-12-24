@@ -3,7 +3,8 @@
 // put away while a dialog or a menu of the Studio's is open, and shown only once a page is open. While a take records,
 // the page is laid out at the take's size, larger than the box: the box shows the take's own frames instead.
 
-import { ArrowLeft, ChevronLeft, ChevronRight, Circle, Globe, Plus, RotateCw, Square, X } from 'lucide-react';
+import { WorkspaceTitle } from './workspace-nav';
+import { ChevronLeft, ChevronRight, Circle, Globe, Plus, RotateCw, Square, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { BrowserState, BrowseCommand } from '../../shared/api';
 import { SystemMessage, Translated, usePreferences } from './preferences';
@@ -97,13 +98,7 @@ export function BrowserView({ onClose }: { onClose: () => void }) {
   return (
     <div className="centre-view centre-wide browser-view">
       <div className="library-head browser-head">
-        <button type="button" className="button quiet" onClick={onClose} data-tip={tr("Back to the picture")} data-key="Esc">
-          <ArrowLeft size={14} />
-          {tr("Picture")}
-        </button>
-        <h2>
-          <Translated text="Browser" />
-        </h2>
+        <WorkspaceTitle id="browser" />
         <span className="browser-nav">
           <button type="button" className="icon-button" aria-label={tr("Back")} data-tip={tr("Back")} disabled={!state.canGoBack || agent} onClick={() => command('back')}>
             <ChevronLeft size={16} />

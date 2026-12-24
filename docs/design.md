@@ -128,7 +128,7 @@ A top bar over a grid of panels (`project-view.tsx`):
   and failures. **Tools** opens Asset library, Motions, Voice (for a film with lines or a voice), Browser, Code and
   Playbook (to draft one for an unlinked film). Linking a playbook pins it second after Video editor without switching
   modes. Its tooltip names the playbook and version. Close actions leave both pinned tabs open. Each workspace replaces
-  the area beside the assistant. When space runs out, the current and pinned tabs take priority; Tools lists overflow first.
+  the area beside the assistant. Tool headers start with the same name as the active tab. Use the Video editor tab or Esc to return. When space runs out, the current and pinned tabs take priority; Tools lists overflow first.
 - **Agent activity** can surface a temporary tab without selecting it: browsing or recording with elapsed time,
   searching for or adding a motion, or generating narration with line progress. Visiting a tab keeps it open.
   Closing it hides that activity, not the job. A request to participate is marked **Waiting for you**.
@@ -136,7 +136,7 @@ A top bar over a grid of panels (`project-view.tsx`):
   result when not playing, typing or in a menu or dialog. Choosing a workspace manually stops following.
 - **Voice** (`voice-view.tsx`) opens a view of its own across the
   workspace beside the assistant, as the motion library does, in place of the stage, the timeline and the project
-  tools (the film stays loaded and plays out of sight): its head holds Picture (or Esc) back, its title and how many
+  tools (the film stays loaded and plays out of sight): its head holds its title and how many
   lines are voiced and waiting. In the middle the script read straight through, a card for each scene (its number,
   its span and Play this scene) and a row for each line in large type, with ▷ to play it in the film, its length or
   Waiting in cobalt, and @ on hover to add it to the message; the line being said is lit in cobalt while the film
@@ -314,7 +314,7 @@ shortcuts) and the content.
   brings itself and what the playbook needs). A built-in playbook shows Method and Files; a catalog playbook not yet
   downloaded shows its poster and no tabs.
 - **In the editor**, Playbook takes the workspace beside the assistant, replacing the picture rather than adding a
-  side panel. A dot marks changes since the last visit. The header names the playbook and version once, with **Update
+  side panel. A dot marks changes since the last visit. The header shows Playbook followed by the linked name and version, with **Update
   the playbook** for an assistant review and a menu for the example, cover, sharing and saving a new playbook.
   An unlinked film gets one invitation to draft a playbook after verification or export, whichever comes first.
   - **Overview** pairs a paused example with its actual playback details, summary and a way into the method. Show
@@ -493,8 +493,8 @@ not agents or exports. Switching to another application leaves playback alone.
   since it adds the row to the message. A layer hovered here or on the
   timeline is lit in both, and its declared box drawn dashed on a cobalt tint on the picture while its scene is on screen.
 - **Motions** (`motion-library.tsx`, 动效库 in Chinese): a view of its own across the workspace beside the assistant,
-  in place of the stage, the timeline and the project tools (the film stays loaded out of sight); Video editor,
-  Picture or Esc go back. Its head holds the way back, its title, a search and a line
+  in place of the stage, the timeline and the project tools (the film stays loaded out of sight).
+  Its head holds its title, a search and a line
   on what a motion is; under it the tags more than one motion shares, as chips (All, and one at a time). Then a grid
   of large posters, at least 220 px each: the project's motions first, marked In use or In this project, then
   motionhub's whole catalogue with how many the words and the tag leave; a poster pointed at for a moment plays its
@@ -514,7 +514,7 @@ not agents or exports. Switching to another application leaves playback alone.
   editor (a Blender script) and Show in folder (every file). The intermediates the Studio manages in `.oms/jobs/` are
   folded away; when there are some, a link under the note shows every file, with them, and folds them away again. A
   person's file is never folded away by its name or extension, `previews/` included. The code is read-only, on the panels' paper rather than the stage's ink: its path and
-  line count, Picture (or Esc) back, Add lines (the lines selected, as a reference `film.tsx:3-5` with their text),
+  line count, Add lines (the lines selected, as a reference `film.tsx:3-5` with their text),
   Copy, and Open in your editor; a line under the head says the assistant writes the code. Line numbers stay at the
   left; syntax is coloured by sugar-high in the Studio's own few colours (cobalt keywords, green strings, muted signs
   and comments), and the lines asked for from the outline are lit in cobalt and brought to the middle. What is shown

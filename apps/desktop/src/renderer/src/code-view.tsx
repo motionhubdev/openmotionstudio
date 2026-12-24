@@ -5,7 +5,7 @@
 // it was exported from changed since. What is shown is read again when the film is rebuilt or the window comes back.
 
 import { SystemMessage, usePreferences } from './preferences';
-import { ArrowLeft, AtSign, Box, ChevronRight, Clapperboard, Copy, ExternalLink, File, FileCode, Folder, FolderOpen, MessageSquare, Quote, Shapes } from 'lucide-react';
+import { AtSign, Box, ChevronRight, Clapperboard, Copy, ExternalLink, File, FileCode, Folder, FolderOpen, MessageSquare, Quote, Shapes } from 'lucide-react';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { parse, type TokenType } from 'sugar-high/core';
 import { tokenize as css } from 'sugar-high/lang/css';
@@ -109,10 +109,6 @@ export const CodeView = memo(function CodeView({
   return (
     <div className="stage code-view">
       <div className="code-head">
-        <button type="button" className="button quiet" onClick={onClose} data-tip={tr("Back to the picture")} data-key="Esc">
-          <ArrowLeft size={14} />
-          {tr("Picture")}
-        </button>
         <h2 className="mono">{path}</h2>
         {text !== null && <span className="note">{tr("{0} lines", {0: lines.length})}</span>}
         <span className="spacer" />
@@ -309,10 +305,6 @@ export const ModelView = memo(function ModelView({
   return (
     <div className="stage code-view model-view">
       <div className="code-head">
-        <button type="button" className="button quiet" onClick={onClose} data-tip={tr("Back to the picture")} data-key="Esc">
-          <ArrowLeft size={14} />
-          {tr("Picture")}
-        </button>
         <h2 className="mono">{path}</h2>
         {model && size && (
           <span className="note">

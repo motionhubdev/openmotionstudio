@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-24 — Name each tool at the top left
+
+- **What:** Workspace headers now start with the active tab’s name instead of a return button. Code keeps the file path beside the file list; Playbook keeps the linked name and version.
+- **Why:** The Video editor tab already provides a consistent way back without taking space from the current tool.
+- **Breaking:** None
+- **Upgrade:** Nothing. Use the Video editor tab or Esc to return.
+- **Refs:** [Workspace design](docs/design.md#the-workspace)
+
 ## 2026-12-24 — Browse project assets and choose how to use a dropped file
 
 - **What:** Import video alongside images, audio and fonts. Use the Assets sidebar for a quick preview or open Asset library to filter, sort, inspect and select several files. Drop an external file on the assistant for reference, on Assets to import it, or on the picture to prepare a request at that spot. Over a recognized image or video, choose whether to replace just that element or add a new one. Review the request before sending. Jump to observed uses without guessing where an asset appears.

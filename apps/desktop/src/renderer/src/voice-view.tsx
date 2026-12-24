@@ -7,8 +7,9 @@
 // each line from the microphone instead. Only lines whose words changed are spoken, and paid for, again. A
 // line's words are the film's own and are never translated.
 
-import { SystemMessage, Translated, usePreferences } from './preferences';
-import { ArrowLeft, AtSign, Check, Circle, FileAudio, FolderOpen, Loader, Mic, MoreHorizontal, Play, Search, Settings, Square, Star, Volume2 } from 'lucide-react';
+import { SystemMessage, usePreferences } from './preferences';
+import { WorkspaceTitle } from './workspace-nav';
+import { AtSign, Check, Circle, FileAudio, FolderOpen, Loader, Mic, MoreHorizontal, Play, Search, Settings, Square, Star, Volume2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FilmTakeDone, LineTakes, RecordedFilm, Marked, MyVoice, Microphone, Reference, RoomMeasure, VoiceChoice, VoicedFilm, VoiceKind, VoiceView as VoiceSetUp } from '../../shared/api';
 import type { FilmInfo } from '../../shared/preview';
@@ -275,7 +276,6 @@ export function VoiceView({
   onPlay(start: number, end: number): void;
   /** Points at a line in the next message. */
   onReference(ref: Reference): void;
-  /** Back to the picture. */
   onClose(): void;
 }) {
   const { t: tr, chinese, preferences, save } = usePreferences();
@@ -565,13 +565,7 @@ export function VoiceView({
   return (
     <div className="centre-view centre-wide voice-view" data-recording={!!take.take || !!prompting || undefined}>
       <div className="library-head">
-        <button type="button" className="button quiet" onClick={onClose} data-tip={tr("Back to the picture")} data-key="Esc">
-          <ArrowLeft size={14} />
-          {tr("Picture")}
-        </button>
-        <h2>
-          <Translated text="Voice" />
-        </h2>
+        <WorkspaceTitle id="voice" />
         {lines.length > 0 && !recording && (
           <span className="note">{tr("{0} lines · {1} voiced · {2} waiting", {0: lines.length, 1: lines.length - waiting.length, 2: waiting.length})}</span>
         )}

@@ -13,7 +13,6 @@ import {
   Plus,
   CircleAlert,
   ChevronDown,
-  Minimize2,
   CircleHelp,
   Copy,
   Download,
@@ -71,7 +70,7 @@ import { ReferencePane, shownReference } from './reference-view';
 import { Stage, silence, usePlayer } from './preview';
 import { editorShortcut, Fold, Timeline } from './timeline';
 import { reason } from './reason';
-import { WorkspaceNav, type Workspace } from './workspace-nav';
+import { WorkspaceNav, WorkspaceTitle, type Workspace } from './workspace-nav';
 import { useWorkspaces } from './use-workspaces';
 
 /** A toast: its words, and what it offers beside them: the file it made, and after an export what the film may become. */
@@ -1315,6 +1314,7 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
             <Activity mode={spaces.active === 'code' ? 'visible' : 'hidden'}>
             <div className="centre-wide code-workspace">
               <aside className="sheet side"><div className="side-content">
+                <div className="code-title"><WorkspaceTitle id="code" /></div>
                 <CodeFiles
                   revision={build?.version ?? 0}
                   open={code.path}
@@ -1454,13 +1454,12 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
             <div className="side-content">
               {!(inBook && series) && <div className="side-tabs">
                 {expanded || inBook ? <>
-                  <h2>{expanded ? tr('Asset library') : tr('Playbook')}</h2>
+                  <WorkspaceTitle id={expanded ? 'assets' : 'playbook'} />
                   {expanded && <span className="asset-total">{assetCount}</span>}
                   <span className="spacer" />
                   {expanded && <button type="button" className="button asset-import" disabled={busy || importing || checking || progress !== null} onClick={() => assetPanel.current?.importFiles()}>
                     <Plus size={15} />{importing ? tr('Importing…') : tr('Import assets')}
                   </button>}
-                  <button type="button" className="icon-button" aria-label={tr('Back to the picture')} data-tip={tr('Back to the picture')} onClick={closeCentre}><Minimize2 size={15} /></button>
                 </> : <>
                   <nav aria-label={tr('Project tools')}>
                     <button type="button" aria-pressed={side === 'outline'} onClick={() => setSide('outline')}>{tr('Outline')}</button>
@@ -1520,7 +1519,6 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
                       setLayout({ assistant: true });
                       assistant.current?.updatePlaybook();
                     }}
-                    onBack={closeCentre}
                   />
                 </Activity>
               )}

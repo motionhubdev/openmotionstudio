@@ -283,6 +283,10 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
       const active = document.querySelector('.wn-open[aria-current]').getBoundingClientRect();
       return Math.abs(marker.left-active.left)<1 && Math.abs(marker.right-active.right)<1;
     }).toString()+')()'),'mode indicator aligned with '+id);
+    if (id !== 'edit') await until(()=>js(editor,'('+(()=>{
+      const titles = [...document.querySelectorAll('.workspace-title')].filter(el=>el.checkVisibility());
+      return titles.length === 1 && titles[0].textContent === document.querySelector('.wn-open[aria-current=page]').ariaLabel && titles[0].parentElement.firstElementChild === titles[0];
+    }).toString()+')()'),'leading title matches the active workspace: '+id);
     const blocked = await js(editor,'('+(()=> [...document.querySelectorAll('.wn-open[aria-current], [data-workspace=edit] .wn-open, .wn-tools, .export > button')].filter(el=>{
       const r = el.getBoundingClientRect();
       return !r.width || r.left<0 || r.right>innerWidth || !el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
@@ -435,7 +439,7 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   await input(editor,assetSearch,'OPENING');
   assert(await visible(posterCard) && !await has(editor,clipCard),'filter names case-insensitively');
   await click(editor,posterCard);
-  await button(editor,'返回画面','.side-tabs ');
+  await click(editor,'[data-workspace=edit] .wn-open');
   await workspace('edit');
   assert(await visible('.assets-panel[data-expanded=false]'));
   assert(await visible(posterCard+'[aria-pressed=true]') && !await has(editor,clipCard),'keep selection and filter on return to the sidebar');
