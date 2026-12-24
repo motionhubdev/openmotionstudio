@@ -4227,13 +4227,7 @@ kbd {
   color: var(--sheet);
   font: 600 10px/13px var(--font-ui);
 }
-.expanded-tool .side-tabs {
-  align-items: center;
-  height: 48px;
-  padding-inline: 16px;
-}
-.side-tabs .asset-total { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; margin-left: 6px; }
-.side-tabs .asset-import { margin-right: 8px; }
+.asset-import { margin-left: auto; }
 .side-tabs .spacer {
   flex: 1;
 }

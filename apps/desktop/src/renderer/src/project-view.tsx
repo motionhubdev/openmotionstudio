@@ -1451,11 +1451,10 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
           )}
           <aside className={`sheet side${expanded || inBook ? ' expanded-tool' : ''}`} aria-label={tr('Project tools')} style={{ display: expanded || inBook || (showSide && !wide) ? undefined : 'none' }}>
             <div className="side-content">
-              {!(inBook && series) && <div className="side-tabs">
+              {!(inBook && series) && <div className={expanded || inBook ? 'library-head' : 'side-tabs'}>
                 {expanded || inBook ? <>
                   <WorkspaceTitle id={expanded ? 'assets' : 'playbook'} />
-                  {expanded && <span className="asset-total">{assetCount}</span>}
-                  <span className="spacer" />
+                  {expanded && <span className="note mono">{assetCount}</span>}
                   {expanded && <button type="button" className="button asset-import" disabled={busy || importing || checking || progress !== null} onClick={() => assetPanel.current?.importFiles()}>
                     <Plus size={15} />{importing ? tr('Importing…') : tr('Import assets')}
                   </button>}

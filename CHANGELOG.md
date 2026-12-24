@@ -5,7 +5,7 @@ Every key change to OpenMotionStudio, newest first, by date. What counts as key 
 
 ## 2026-12-24 — Name each tool at the top left
 
-- **What:** Workspace headers now start with the active tab’s name instead of a return button. Code uses the same full-width header as Voice and Browser, with the current path and actions above the file list and viewer; Playbook keeps the linked name and version.
+- **What:** Workspace headers now start with the active tab’s name instead of a return button. Asset library and Code use the same full-width header as Voice and Browser, with the title on the left and actions on the right; Playbook keeps the linked name and version.
 - **Why:** The Video editor tab already provides a consistent way back without taking space from the current tool.
 - **Breaking:** None
 - **Upgrade:** Nothing. Use the Video editor tab or Esc to return.
