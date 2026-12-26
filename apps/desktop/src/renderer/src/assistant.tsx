@@ -1969,7 +1969,7 @@ export function Assistant({
           if (item.kind === 'assistant')
             return (
               <div key={i} className="message assistant">
-                <Markdown source={item.text} />
+                <Markdown source={item.text} assets={files.assets} />
               </div>
             );
           if (item.kind === 'workspace-request') {

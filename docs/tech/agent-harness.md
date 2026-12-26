@@ -1,6 +1,6 @@
 # The agent harness
 
-> **Status:** Current · **Updated:** 2026-12-21
+> **Status:** Current · **Updated:** 2026-12-26
 
 How every agent the Studio drives (its built-in agent and the person's own coding agents) runs behind one turn
 pipeline with the same habits, while each keeps what it does best.
@@ -160,6 +160,10 @@ pending by its id until answered, stopped or reset.
   commands allowed for the session. It cannot run during a turn. The items after the last `reset` are the conversation
   that counts for a handoff (`handoffFor`). The archives an earlier release wrote in `.oms/conversations/<ms>.json` are
   left on disk, unread.
+- **Project memory**: the film skill asks agents to maintain `## Project memory` near the top of `film.md` on writable
+  creative turns. Each regular message includes the section within the first 3.5 KB as reference data, even on a resumed
+  thread. With no brief beyond a title, the Studio can instead provide a bounded text excerpt of the latest generated
+  design and following feedback since reset, not a decision or an image attachment. It does not rewrite old projects.
 - **The handoff** (`handoff()` in `film/film.ts`) is at most 8 KB (`HANDOFF_CHARS`): `film.md`'s first 3.5 KB (never
   through a symbolic link), the person's latest request, the last `plan`, the question this message answers
   (`openQuestion`), and the paths of the film, the latest MP4 exported while the project is open and the assets the

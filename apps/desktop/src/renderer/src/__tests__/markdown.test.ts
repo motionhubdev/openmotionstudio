@@ -1,7 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { blocks } from '../markdown';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { blocks, Markdown } from '../markdown';
 
 describe('the Markdown an agent writes', () => {
+  it('plays only indexed media links in replies, including bold links and list items', () => {
+    const source = '**[播放片头预览 MP4](media/tiger-v7-A-preview.mp4)**\n\n- [Listen](media/A B.wav)\n- [Missing](media/no.mp4)\n- [Outside](media/../private.mp4)\n- `[Code](media/A B.wav)`';
+    const html = renderToStaticMarkup(createElement(Markdown, { source, assets: [
+      { path: 'media/tiger-v7-A-preview.mp4', kind: 'clip' }, { path: 'media/A B.wav', kind: 'audio' },
+    ] }));
+    expect(html).toContain('<video controls');
+    expect(html).toContain('oms-preview://film/project/media/tiger-v7-A-preview.mp4');
+    expect(html).toContain('<audio controls');
+    expect(html).toContain('media/A%20B.wav');
+    expect(html.match(/oms-preview:/g)).toHaveLength(2);
+    expect(renderToStaticMarkup(createElement(Markdown, { source }))).not.toContain('oms-preview:');
+  });
+
   it('keeps a list whose items are apart one list, numbered on, each heading on a line above its words', () => {
     // An agent's reply as it was written: items a blank line apart, each a bold heading, a hard break and indented words.
     const reply = [

@@ -102,7 +102,7 @@ import { reviewBuild } from './film/review';
 import { TechnicalCheck } from './film/technical';
 import { contentRevision, currentVerification, isLive3d, readVerified, verifyFilm } from './film/verify';
 import { agentSkills, checkSkillDestination, checkSkillName, givenAt, skillFileOf, installSkill, listSkills, namedSkillsOf, openSkill, previewAgentSkill, previewSkill, previewSkillAddress, readChips, readSkillAddress, saveSkill, skillTurn, uninstallSkill, type NamedSkill } from './skills';
-import { FILM, FILM_MD, type PlaybookForAgent, buildDir, buildFilmOnce, hasFilm, filmSkill, handoff, playbookNotice, playbookSection, titleNotice, replyLanguage, skillWithProject, startFilm, watchFilm } from './film/film';
+import { FILM, FILM_MD, type PlaybookForAgent, buildDir, buildFilmOnce, hasFilm, filmSkill, handoff, projectMemory, playbookNotice, playbookSection, titleNotice, replyLanguage, skillWithProject, startFilm, watchFilm } from './film/film';
 import { seriesInventory } from './film/series';
 import { INPUTS, chapterOf, chaptersSince } from './playbook-md';
 import { type ExportedSpeech, exportedSpeech, writeRemotionProject } from './film/remotion-export';
@@ -3363,6 +3363,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         // What changed in the playbook since the agent's session read it: its chapters whole, so a rule holds now.
         const changed = await playbookTurnChanges(state);
         if (changed) content.push({ type: 'text', text: changed });
+        const memory = await projectMemory(dir, agent.items);
+        if (memory) content.push({ type: 'text', text: memory });
         // What the person did about the film's title since their last message, with the title as it now is, for every
         // agent: nothing when they did nothing, since the agent reads the title in film.md.
         const news = state.titleNews.splice(0);

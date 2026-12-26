@@ -2,12 +2,26 @@
 // elements (never as HTML, so nothing in the text can run): headings, paragraphs, lists, code
 // blocks, quotes, rules, tables, hard line breaks, and inline code, bold, italic and links. Anything else stays text.
 
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, type ReactNode, useState } from 'react';
+import type { Asset } from '../../shared/api';
+import { assetSource } from './asset-preview';
+
+type Media = readonly Pick<Asset, 'path' | 'kind'>[];
+
+function MediaCard({ asset, label }: { asset: Media[number]; label: string }) {
+  const [failed, setFailed] = useState(false);
+  const Player = asset.kind === 'clip' ? 'video' : 'audio';
+  return <span className="reply-media">
+    {label}
+    {failed ? <code>{asset.path}</code> : <Player controls playsInline preload="none" aria-label={label}
+      src={assetSource(asset)} onError={() => setFailed(true)} />}
+  </span>;
+}
 
 /** Inline spans: `code`, **bold**, *italic* or _italic_, and [text](https://…). */
-function inline(text: string): ReactNode[] {
+function inline(text: string, assets?: Media): ReactNode[] {
   const out: ReactNode[] = [];
-  const pattern = /(`[^`]+`)|(\*\*[^*]+\*\*)|(\*[^*\s][^*]*\*|_[^_\s][^_]*_)|(\[[^\]]+\]\((https?:\/\/[^)\s]+)\))/g;
+  const pattern = /(`[^`]+`)|(\*\*[^*]+\*\*)|(\*[^*\s][^*]*\*|_[^_\s][^_]*_)|(\[[^\]]+\]\((https?:\/\/[^)\s]+|media\/[^)\n]+)\))/g;
   let last = 0;
   for (const match of text.matchAll(pattern)) {
     const at = match.index ?? 0;
@@ -15,9 +29,12 @@ function inline(text: string): ReactNode[] {
     const [whole, code, bold, italic, link, href] = match;
     const key = `${at}`;
     if (code) out.push(<code key={key}>{code.slice(1, -1)}</code>);
-    else if (bold) out.push(<strong key={key}>{inline(bold.slice(2, -2))}</strong>);
-    else if (italic) out.push(<em key={key}>{inline(italic.slice(1, -1))}</em>);
-    else if (link && href)
+    else if (bold) out.push(<strong key={key}>{inline(bold.slice(2, -2), assets)}</strong>);
+    else if (italic) out.push(<em key={key}>{inline(italic.slice(1, -1), assets)}</em>);
+    else if (href?.startsWith('media/')) {
+      const asset = assets?.find(a => a.path === href && (a.kind === 'clip' || a.kind === 'audio'));
+      out.push(asset ? <MediaCard key={`${key}:${href}`} asset={asset} label={whole.slice(1, whole.indexOf(']('))} /> : whole);
+    } else if (link && href)
       out.push(
         <a key={key} href={href} target="_blank" rel="noreferrer">
           {whole.slice(1, whole.indexOf(']('))}
@@ -30,8 +47,8 @@ function inline(text: string): ReactNode[] {
 }
 
 /** Inline spans, with a line break (`\n` in the block's text) drawn as one. */
-function broken(text: string): ReactNode[] {
-  return text.split('\n').flatMap((line, i) => (i ? [<br key={`br${i}`} />, ...inline(line)] : inline(line)));
+function broken(text: string, assets?: Media): ReactNode[] {
+  return text.split('\n').flatMap((line, i) => <Fragment key={i}>{i > 0 && <br />}{inline(line, assets)}</Fragment>);
 }
 
 type Block =
@@ -154,19 +171,19 @@ export function blocks(source: string): Block[] {
   return out;
 }
 
-export function Markdown({ source }: { source: string }) {
+export function Markdown({ source, assets }: { source: string; assets?: Media }) {
   return (
     <div className="markdown">
       {blocks(source).map((block, i) => {
         switch (block.kind) {
           case 'heading': {
             const Tag = `h${Math.min(6, block.level + 2)}` as 'h3';
-            return <Tag key={i}>{inline(block.text)}</Tag>;
+            return <Tag key={i}>{inline(block.text, assets)}</Tag>;
           }
           case 'paragraph':
-            return <p key={i}>{broken(block.text)}</p>;
+            return <p key={i}>{broken(block.text, assets)}</p>;
           case 'list': {
-            const items = block.items.map((item, j) => <li key={j}>{broken(item)}</li>);
+            const items = block.items.map((item, j) => <li key={j}>{broken(item, assets)}</li>);
             return block.ordered ? (
               <ol key={i} start={block.start === 1 ? undefined : block.start}>
                 {items}
@@ -182,7 +199,7 @@ export function Markdown({ source }: { source: string }) {
               </pre>
             );
           case 'quote':
-            return <blockquote key={i}>{inline(block.text)}</blockquote>;
+            return <blockquote key={i}>{inline(block.text, assets)}</blockquote>;
           case 'rule':
             return <hr key={i} />;
           case 'table':
@@ -194,7 +211,7 @@ export function Markdown({ source }: { source: string }) {
                     <tr>
                       {block.head.map((cell, j) => (
                         <th key={j} style={block.align[j] ? { textAlign: block.align[j] } : undefined}>
-                          {inline(cell)}
+                          {inline(cell, assets)}
                         </th>
                       ))}
                     </tr>
@@ -204,7 +221,7 @@ export function Markdown({ source }: { source: string }) {
                       <tr key={r}>
                         {row.map((cell, j) => (
                           <td key={j} style={block.align[j] ? { textAlign: block.align[j] } : undefined}>
-                            {inline(cell)}
+                            {inline(cell, assets)}
                           </td>
                         ))}
                       </tr>

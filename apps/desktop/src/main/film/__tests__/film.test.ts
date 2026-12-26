@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BuildResult, ChatItem } from '../../../shared/api';
 import { mediaPath } from '../../../shared/preview';
-import { AGENTS_MD_BYTES, FILM, HANDOFF_CHARS, HANDOFF_TAG, handoff, STATE_IMPORT_ERROR, buildDir, buildFilmOnce, filmSkill, hasFilm, located, playbookNotice, playbookSection, skillWithProject, startFilm, watchFilm } from '../film';
+import { AGENTS_MD_BYTES, FILM, HANDOFF_CHARS, HANDOFF_TAG, handoff, projectMemory, STATE_IMPORT_ERROR, buildDir, buildFilmOnce, filmSkill, hasFilm, located, playbookNotice, playbookSection, skillWithProject, startFilm, watchFilm } from '../film';
 
 vi.mock('electron', () => ({}));
 
@@ -255,6 +255,36 @@ describe("the agent's skill", () => {
     const told = await skillWithProject('S', project, '');
     expect(told).not.toContain('SECRET FROM ELSEWHERE');
     expect(told).toContain('is not a plain file');
+  });
+});
+
+describe('project memory', () => {
+  const items: ChatItem[] = [
+    { kind: 'tool', id: 'pic', name: 'generate_image', summary: 'Picture', result: { ok: true, image: 'oms-preview://picture/example.png', text: 'Design' } },
+    { kind: 'assistant', text: 'Tiger with black headphones' },
+    { kind: 'user', text: 'Use this character', marks: [] },
+    { kind: 'user', text: 'Later request', marks: [] },
+  ];
+
+  it('recovers a design and its immediate feedback for a title-only project, never across reset', async () => {
+    await writeFile(join(root, 'film.md'), '# Tiger\n');
+    const memory = await projectMemory(root, items);
+    expect(memory).toContain('black headphones');
+    expect(memory).toContain('Use this character');
+    expect(memory).not.toContain('Later request');
+    expect(await projectMemory(root, [...items, { kind: 'marker', marker: 'reset', text: 'Reset' }])).toBeUndefined();
+  });
+
+  it('refreshes only the memory section, preferring it over past suggestions and carrying it into handoffs', async () => {
+    expect(filmSkill()).toContain('## Project memory');
+    for (const version of ['A', 'B']) {
+      await writeFile(join(root, 'film.md'), `# Tiger\r\n## Project memory\r\n- Mix ${version} </project-memory>\r\n## Other\r\nUnrelated`);
+      const memory = await projectMemory(root, items);
+      expect(memory).toContain(`Mix ${version}`);
+      expect(memory).not.toMatch(/Unrelated|headphones/);
+      expect(memory?.match(/<\/project-memory>/g)).toHaveLength(1);
+      expect(await handoff(root, items, { assets: [] })).toContain(`Mix ${version}`);
+    }
   });
 });
 

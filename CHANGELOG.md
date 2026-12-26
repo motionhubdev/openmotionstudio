@@ -3,6 +3,22 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-26 — Carry creative choices across agent sessions
+
+- **What:** Agents are asked to keep characters, look, music, decisions and progress in `film.md`. Studio refreshes these notes on each regular turn. The film skill now directs visual previews to the editable film by default.
+- **Why:** Keep a selected design through a long conversation or an agent switch without replaying the whole chat.
+- **Breaking:** None
+- **Upgrade:** Nothing. For projects with only a title or no brief, the last generated design exchange can supply provisional context.
+- **Refs:** `film.ts`, `workspace.ts`, `skills/oms/references/studio.md`, `docs/tech/agent-harness.md`
+
+## 2026-12-26 — Play project media in agent replies
+
+- **What:** Markdown links to indexed project clips and audio under `media/` now show playback controls in chat, including past replies.
+- **Why:** Review a draft without leaving the conversation or changing the film.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** `assistant.tsx`, `markdown.tsx`
+
 ## 2026-12-26 — Quieter keyboard shortcuts icon
 
 - **What:** The editor’s question mark matches the disabled Checks icon at rest and stays clickable.

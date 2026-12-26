@@ -3598,6 +3598,20 @@ input[type='radio'] {
   gap: 4px;
 }
 
+.reply-media {
+  display: grid;
+  gap: 6px;
+  margin-block: 6px;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--s2);
+}
+.reply-media :is(video, audio) {
+  width: 100%;
+  min-width: 0;
+  max-height: 320px;
+  border-radius: 4px;
+}
 .markdown code {
   font: 12px var(--font-mono);
   padding: 1px 5px;
