@@ -1,6 +1,6 @@
 # Playbook files
 
-> **Status:** Current · **Updated:** 2026-12-24
+> **Status:** Current · **Updated:** 2026-12-25
 
 How playbooks are built ([ADR 0047](../adr/0047-a-template-keeps-its-makers-method-and-the-persons-lessons.md),
 [ADR 0048](../adr/0048-templates-travel-as-omt-from-openmotion-studios-catalog.md),
@@ -202,11 +202,10 @@ The tools (`agent/tools.ts`, offered to the built-in agent only for a film of a 
   Text that would start another chapter (`## `) or leave a fence open is refused.
 - `add_lesson { title, text, rule? }`: the person's note under Lessons, asking nothing; a line that reads as a heading,
   a fence or a lesson's state is quoted, and no agent reads a lesson until the person promotes it.
-- `checklist { items: [{ item, ok, note? }] }`: the agent records its check of each item when it finishes the film.
-  The Checklist chapter and export dialog read the same revision-specific findings, not manual approvals. The
-  chapter preserves surrounding prose. Findings carry no structured time, so the reader does not infer a seek
-  position from evidence text. A recheck requests new findings without edits; only Export offers to request fixes
-  for selected items. Neither request exports the film.
+- `checklist { items: [{ item, ok, note? }] }`: the agent records findings on request from the Checklist chapter.
+  The chapter shows revision-specific findings, not manual approvals, and preserves surrounding prose. Findings
+  carry no structured time, so the reader does not infer a seek position from evidence text. A recheck requests
+  new findings without edits. Export neither reads nor requests them.
 - `draft_playbook { name?, summary, markdown, keep?, leave?, needs? }`: offered to every agent, with or without a
   playbook; puts the draft on its card (above) and saves nothing. Unnamed, the playbook takes the film's title
   (`film.md`'s first heading), else its folder's name. `oms playbook save <folder> --name … --markdown

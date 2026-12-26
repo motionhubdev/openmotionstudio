@@ -36,6 +36,7 @@ it('keeps search, consultation and planning separate from edits or paid actions'
     expect(guide).toContain('ok: false');
     expect(guide).toContain('evidence');
   }
-  expect(builtinGuide('export')).toContain('verify_film');
+  expect(builtinGuide('export')).toContain('verify_film if the current revision is not already verified');
+  expect(builtinGuide('export')).not.toMatch(/checklist|run check/i);
   expect(builtinGuide('export')).toContain('export_film');
 });

@@ -1,6 +1,6 @@
-import { SystemMessage, Translated, usePreferences } from './preferences';
+import { SystemMessage, usePreferences } from './preferences';
 import { Check, ChevronRight, Circle, Download, FolderOpen, RefreshCw, TriangleAlert, X } from 'lucide-react';
-import { EXPORT_STEPS, type ChecklistItem, type ExportProgress, type ExportStep, type FilmReview } from '../../shared/api';
+import { EXPORT_STEPS, type ExportProgress, type ExportStep, type FilmReview } from '../../shared/api';
 import { EXPORT_PRESETS } from '../../shared/export-presets';
 import { useEffect, useRef, useState } from 'react';
 import { Dialog } from './dialog';
@@ -11,54 +11,27 @@ const PRESET_KEY = 'oms.exportPreset';
 export function ExportDialog({
   review,
   checking,
-  stale,
-  version,
-  canAsk,
-  onChecklist,
-  error,
-  onCheck,
+  checkError,
+  onReview,
   onClose,
   onExport,
-  onIssues,
 }: {
   review: FilmReview | null;
   checking: boolean;
-  stale: boolean;
-  version?: number;
-  canAsk: boolean;
-  onChecklist(selected: string[]): void;
-  error: string;
-  onCheck(): void;
+  checkError: string;
+  onReview(): void;
   onClose(): void;
   /** Exports with the preset chosen, which the dialog remembers for the next export. */
   onExport(preset: string): void;
-  onIssues(): void;
 }) {
   const { t: tr } = usePreferences();
   const [preset, setPreset] = useState(() => {
     const kept = localStorage.getItem(PRESET_KEY);
     return EXPORT_PRESETS.some((p) => p.id === kept) ? kept! : 'original';
   });
-  const [checklist, setChecklist] = useState<ChecklistItem[]>([]);
-  const [selected, setSelected] = useState<Set<number>>(new Set());
-  const [readFailed, setReadFailed] = useState(false);
-  useEffect(() => {
-    let live = true;
-    setChecklist([]);
-    setReadFailed(false);
-    setSelected(new Set());
-    window.studio.filmChecklist().then(
-      (items) => { if (live) setChecklist(items); },
-      (e: unknown) => {
-        console.error('Reading the playbook’s checklist failed:', e);
-        if (live) setReadFailed(true);
-      },
-    );
-    return () => { live = false; };
-  }, [version]);
-  // Only a check of this build that found an error holds the export back: while one runs, or after the film changed,
-  // the export checks the film itself as the person chooses where to save it (workspace.ts, exportTo).
-  const blocked = !!review && !stale && review.issues.some((i) => i.severity === 'error');
+  const pending = checking || (!review && !checkError);
+  const blocked = !!checkError || review?.issues.some((issue) => issue.severity === 'error');
+  const warnings = review?.issues.filter((issue) => issue.severity === 'warning').length ?? 0;
   const chosen = EXPORT_PRESETS.find((p) => p.id === preset) ?? EXPORT_PRESETS[0]!;
   // What the MP4's sound track holds: the export mixes the voiced lines with the <Sound>s (film/capture.ts).
   const sounds = review?.film?.sounds.length ?? 0;
@@ -66,7 +39,7 @@ export function ExportDialog({
   const kind = sounds === 1 ? 'sound' : 'sounds';
   // Until the check has read the film, its sound is not known: say so rather than "picture only".
   const audio = !review?.film
-    ? tr("sound: checking…")
+    ? null
     : narrated
     ? sounds
       ? tr("AAC sound: the narration and {0} {1} mixed", {0: sounds, 1: kind})
@@ -77,19 +50,17 @@ export function ExportDialog({
   return (
     <Dialog label={tr("Export your film")} onClose={onClose} dismissible>
       <div className="panel-head">
-        <h2>{tr("One last look.")}</h2>
+        <h2>{tr("Export your film")}</h2>
         <button className="icon-button" aria-label={tr("Close export")} onClick={onClose}>
           <X size={16} />
         </button>
       </div>
-      <p className="export-lede">{tr("Your film, ready to leave the studio.")}</p>
       <div className="export-spec">
         <Download size={20} />
         <div>
           <strong>{tr("MP4 video")}</strong>
           <p>
-            H.264 ·{' '}
-            {audio}{' '}
+            {tr('H.264')}{audio && ' · '}{audio}{' '}
             {tr("· original film size")}
           </p>
           {review?.film && review.film.scenes.some((scene) => scene.lines.length > 0) && (
@@ -127,83 +98,36 @@ export function ExportDialog({
           )}
         </div>
       </div>
-      {checking ? (
+      {pending ? (
         <p className="note working" role="status">
           <RefreshCw size={14} className="spin" />
-          {tr("Checking the build and sampling your scenes…")}
+          {tr('Checking…')}
         </p>
-      ) : error ? (
+      ) : checkError ? (
         <p className="callout" role="alert">
-          <SystemMessage text={error} error />
+          <SystemMessage text={checkError} error />
         </p>
-      ) : stale ? (
-        <p className="note">{tr("The film changed since its check: the export checks it again.")}</p>
+      ) : blocked ? (
+        <p className="callout" role="alert">{tr('Fix the errors before exporting.')}</p>
+      ) : warnings ? (
+        <p className="note" role="status">
+          {tr('Warnings: {0}. You can still export.', {0: warnings})}{' '}
+          <button className="quiet" onClick={onReview}>{tr('Review issues')}</button>
+        </p>
       ) : (
-        review && (
-          <div className="export-check">
-            <Check size={14} />
-            <p>
-              {blocked ? tr("Some issues need attention before export.") : tr("{0} sampled frames draw successfully.", {0: review.checkedFrames})} {tr("Play the film to review the full motion.")}
-            </p>
-          </div>
-        )
-      )}
-      {readFailed && <p role="alert" className="note">{tr('Could not load the checklist. Reopen export to try again.')}</p>}
-      {checklist.length > 0 && (
-        <div className="export-checklist">
-          <div className="checklist-heading">
-            <strong>{tr('Agent checklist')}</strong>
-            <button className="button" disabled={!canAsk} onClick={() => onChecklist([])}>
-              {tr('Check without editing')}
-            </button>
-          </div>
-          {checklist.map(({ item, ok, note }, index) => {
-            const status = ok ? tr('Passed') : ok === false ? tr('Needs attention') : tr('Not checked');
-            const Icon = ok ? Check : ok === false ? TriangleAlert : Circle;
-            const chosen = selected.has(index);
-            return (
-              <div className="checklist-item" key={index}>
-                <span className={ok ? 'passed' : ok === false ? 'attention' : ''}>
-                  <Icon size={15} aria-hidden="true" />{status}
-                </span>
-                <div className="verbatim">{item}{note && <div className="note">{note}</div>}</div>
-                <button type="button" aria-pressed={chosen} aria-label={tr('Select for improvement: {0}', {0: item})}
-                  onClick={() => setSelected((was) => {
-                    const next = new Set(was);
-                    if (next.has(index)) next.delete(index);
-                    else next.add(index);
-                    return next;
-                  })}>
-                  {chosen ? tr('Selected') : tr('Select')}
-                </button>
-              </div>
-            );
-          })}
-          {selected.size > 0 && (
-            <button className="button primary" disabled={!canAsk}
-              onClick={() => onChecklist(checklist.filter((_, i) => selected.has(i)).map(({ item }) => item))}>
-              {tr('Improve selected ({0})', {0: selected.size})}
-            </button>
-          )}
+        <div className="export-check" role="status">
+          <Check size={14} />
+          <p>{tr('Technical checks passed')}</p>
         </div>
       )}
       <div className="dialog-actions">
-        <button className="button" onClick={onClose}>
-          {tr("Keep creating")}
-        </button>
-        {error && !checking ? (
-          <button className="button" onClick={onCheck}>
-            <Translated text="Check again" />
-          </button>
-        ) : blocked ? (
-          <button className="button primary" onClick={onIssues}>
-            {tr("Review issues")}
-          </button>
+        <button className="button" onClick={onClose}>{tr('Cancel')}</button>
+        {!pending && blocked ? (
+          <button className="button primary" onClick={onReview}>{tr('View checks')}</button>
         ) : (
-          // A film with no sound ignores the preset (capture.ts): the one kept is passed whatever the check has read.
-          <button className="button accent" onClick={() => onExport(preset)}>
+          <button className="button accent" disabled={pending} onClick={() => onExport(preset)}>
             <Download size={14} />
-            {tr("Choose where to save")}
+            {tr('Choose where to save')}
           </button>
         )}
       </div>
@@ -216,7 +140,6 @@ const MP4_FORMAT = 'H.264 MP4';
 
 /** Each step of an export as the dialog names it. */
 const STEP_NAMES: Record<ExportStep, string> = {
-  check: 'Check the film',
   clips: 'Prepare the clips',
   open: 'Start the renderers',
   draw: 'Draw the frames',
@@ -270,8 +193,6 @@ export function ExportProgressDialog({
     bytes >= 1024 ** 3 ? tr('{0} GB', { 0: (bytes / 1024 ** 3).toFixed(2) }) : tr('{0} MB', { 0: (bytes / 1024 ** 2).toFixed(1) });
   const mp4 = progress.kind === 'mp4';
   const order: readonly ExportStep[] = EXPORT_STEPS[progress.kind];
-  // The check is a step only where the export ran one.
-  const steps = order.filter((step) => step !== 'check' || progress.took.check !== undefined || progress.step === 'check');
   const at = order.indexOf(progress.step);
   const state = (step: ExportStep) =>
     step === progress.step ? (failed ? 'failed' : ended ? 'done' : 'running') : order.indexOf(step) < at ? 'done' : 'waiting';
@@ -337,7 +258,7 @@ export function ExportProgressDialog({
         <dd>{ended && 'bytes' in ended ? megabytes(ended.bytes) : failed ? '—' : tr('Known once it is written')}</dd>
       </dl>
       <ol className="export-steps">
-        {steps.map((step) => {
+        {order.map((step) => {
           const now = state(step);
           return (
             <li key={step} className={now}>

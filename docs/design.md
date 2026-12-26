@@ -109,15 +109,14 @@ A top bar over a grid of panels (`project-view.tsx`):
 
 - **Top bar**: Home brings Home forward without closing the editor. Beside it are the project's name (hover for its
   path, double-click to rename) and menu. The assistant's header carries the task ring. On the right are keyboard
-  shortcuts (?) and Export MP4, one vermilion split
-  button whose chevron holds the other ways to export (a Remotion project), and which shows progress and cancels while
-  running. While an export runs, a dialog over the whole window, which nothing but Cancel closes, says on the ground
+  shortcuts (?) and a grouped pair: Checks with the issue count, then the vermilion Export button.
+  The chevron offers Remotion project export. Checks and Export open separate dialogs without resizing the workspace. While an export runs, a dialog over the whole window, which nothing but Cancel closes, says on the ground
   where it saves, the picture (size, rate, length), the sound's preset and, once written, the file's size; it lists its steps (done
   with a green tick and what it took, the running one on the ground with its frames, waiting ones faint), a vermilion
   bar with the share done, the time left and the time spent; at its end it says the file and what drew it, or why it
   stopped, with Show in folder and Close. Saving a film file (.oms) shows the same dialog with its own steps (reading the
   project's files, compressing them, writing the file), how many files it holds and their size, and the dot-folders it
-  left out. Its dialog offers Choose where to save at once, the check running beside it in one muted line; a film with
+  left out. The MP4 dialog uses the current technical check. A film with
   sound says its loudness in one folded line ("Sound loudness: As mixed") that opens onto the app's select. The bar has no Settings button: OpenMotionStudio's settings are the app's, not the film's, and open in Home
   from Ctrl/⌘ , or from their row in the shortcuts dialog. The assistant's model menu and Voice can take the person
   directly to the relevant setup page.
@@ -177,8 +176,7 @@ A top bar over a grid of panels (`project-view.tsx`):
   what the agent will do, with Cancel and Change the film, which alone asks the agent. The agent writes it in film.tsx: a new rate keeps everything else, a frame of the same shape is scaled, and a new shape lays
   every scene out again; the scenes keep their lengths in seconds. It waits while the agent is not ready or is working.
   Full screen is the stage alone, picture and foot, with no corners; Esc or the button leaves it.
-- **Project tools** switch only the right panel: Outline and Assets (with its count), then icons for Versions and
-  Checks (with the issue count). Versions also opens from the project menu. Expand Assets to browse the same collection
+- **Project tools** switch the right panel between Outline and Assets (with its count). Expand Assets to browse the same collection
   in Asset library. Both views search and filter images, videos, audio and fonts.
 - **External drops** follow the target. The assistant attaches a reference. Assets imports project media. The picture
   pauses and prepares a placement request with the imported asset and a mark. Other areas keep the reference action.
@@ -396,7 +394,7 @@ The project's menu is about this project alone, each row led by its icon, under 
 muted, while it has none): Rename… (the film's title, `film.md`'s first heading, also by a double-click on the title;
 emptied, the film is untitled), Rename folder… (refused while a task runs; the editor comes back on the renamed folder
 where it was), Duplicate as a new project (a copy beside it without
-the Studio's state, which opens in another editor) and Versions… (the turns' checkpoints, in the project tools).
+the Studio's state, which opens in another editor) and Version history (a dialog of automatic checkpoints for turns that changed source files).
 Below a rule, Show in folder over the folder's path, written out and wrapping. The Home icon beside the title brings
 Home forward. Minimising or closing an editor, changing pages or focusing another Studio window stops playback,
 not agents or exports. Switching to another application leaves playback alone.
@@ -474,7 +472,7 @@ not agents or exports. Switching to another application leaves playback alone.
   then Reset as an icon (a list restarting), its tooltip saying the agent starts afresh, remembering nothing said above,
   and the conversation here stays; it asks no confirmation, since nothing is lost, and waits while a turn runs or when
   the conversation's last word is already a reset. The conversation stays in the log, a `reset` divider under it as the
-  other dividers are drawn. What was done to the film is in Versions; this is what was said. The chip leads with the mark of the
+  other dividers are drawn. What was done to the film is in Version history; this is what was said. The chip leads with the mark of the
   agent or model service in use, a dot on its corner only when it cannot run (`--bad` signed out, too old or no key,
   hollow not installed), or a hollow dot alone when there is none yet; then the built-in agent's model, or the person's
   own agent with the model chosen for it by its name in the agent's list ("Claude Code · Opus 5.5" for `opus`; ADR 0008), the rest on hover. It opens a menu upward,

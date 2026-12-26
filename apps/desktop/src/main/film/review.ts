@@ -76,7 +76,7 @@ export async function reviewBuild(
   build: BuildResult | null,
   open: (version: number) => Promise<PhotoStage>,
   signal?: AbortSignal,
-  where?: { bundle: string; dir: string; ffmpeg?: string },
+  where?: { bundle: string; dir: string; ffmpeg?: string; technical?: boolean },
 ): Promise<FilmReview> {
   const told = async (error: unknown) => {
     const text = error instanceof Error ? error.message : String(error);
@@ -109,7 +109,8 @@ export async function reviewBuild(
         severity: 'error',
         text: 'MP4 needs even, whole-pixel width and height. Ask the agent to adjust the film size.',
       });
-    for (const scene of film.scenes)
+    const layoutScenes = where?.technical ? [] : film.scenes;
+    for (const scene of layoutScenes)
       for (const layer of scene.layers) {
         if (layer.x < 0 || layer.y < 0 || layer.x + layer.w > film.width || layer.y + layer.h > film.height)
           review.issues.push({
@@ -123,7 +124,7 @@ export async function reviewBuild(
       }
     // Layers are boxes of the frame that do not collide (the film skill): two placed boxes of a scene that overlap are said, each
     // pair once. A layer the size of the frame, where a component draws in the frame's own coordinates, is left out.
-    for (const scene of film.scenes) {
+    for (const scene of layoutScenes) {
       const placed = scene.layers.filter((l) => !(l.x <= 0 && l.y <= 0 && l.x + l.w >= film.width && l.y + l.h >= film.height));
       for (const [i, a] of placed.entries())
         for (const b of placed.slice(i + 1)) {
@@ -176,7 +177,7 @@ export async function reviewBuild(
         // A scene enters from the film's ground over about half a second (the film skill); one that still shows none of its own
         // layers then holds the ground alone.
         const opening = entered.get(time);
-        if (opening && opening.layers.length && seen.shown && !opening.layers.some((layer) => seen.shown!.includes(layer.id)))
+        if (!where?.technical && opening && opening.layers.length && seen.shown && !opening.layers.some((layer) => seen.shown!.includes(layer.id)))
           review.issues.push({
             id: `empty-${opening.id}`,
             kind: 'layout',
@@ -268,7 +269,7 @@ export async function reviewBuild(
     }
     // What the person confirms, not the Studio: the licence of files not from the media library, the sources of numbers.
     // A reminder never blocks: one that cannot be gathered (a file locked or unreadable) is left out of this check.
-    if (where) review.issues.push(...(await reminders(where.dir, film, [...texts]).catch(() => [])), ...(await seriesIssues(where.dir).catch(() => [])), ...(await idleMedia(where.dir).catch(() => [])));
+    if (where && !where.technical) review.issues.push(...(await reminders(where.dir, film, [...texts]).catch(() => [])), ...(await seriesIssues(where.dir).catch(() => [])), ...(await idleMedia(where.dir).catch(() => [])));
     // What ffmpeg finds in the media it draws and plays; like a reminder, it never blocks: a file it cannot read is left out.
     if (where?.ffmpeg)
       review.issues.push(

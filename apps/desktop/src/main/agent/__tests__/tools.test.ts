@@ -146,7 +146,9 @@ describe('built-in task boundaries', () => {
     expect(permitted('draft_playbook')).toEqual(['playbook-create']);
     expect(permitted('voice_lines')).toEqual(['voice-generate', 'voice-update']);
     expect(permitted('export_film')).toEqual(['export']);
-    expect(permitted('checklist')).toEqual(['export', 'review']);
+    expect(permitted('checklist')).toEqual(['review']);
+    expect(permitted('check')).not.toContain('export');
+    expect(permitted('verify_film')).toContain('export');
     for (const name of ['shell', 'use_media', 'start_from_film', 'add_lesson', 'reference_notes', 'browse_act', 'draft_skill', 'unknown']) {
       expect(permitted(name), name).toEqual([]);
     }

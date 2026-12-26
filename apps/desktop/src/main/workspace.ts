@@ -93,11 +93,11 @@ import { pluginInstalls } from './plugins/installs';
 import { ASSET_EXTENSIONS, importAssets, projectAssets, renameAsset, trashAsset } from './assets';
 import { REFERENCE_FILE_EXTENSIONS, pasteReference, addReferences, referenceFile, referenceList, removeReference, removeReferences, setReferenceOffset, showReference } from './references';
 import { openProjectFile, projectFiles, projectFileToShow, readProjectFile } from './files';
-import { confirmReminder } from './film/reminders';
 import { type EarlierFilm, builtinFolder, carriedPlaybook, peekPlaybook, decidePlaybookLesson, editFilmRule, filmChecklist, revertPlaybook, setPlaybookExample, sharing, writeChecklist, earlierFilms, exampleSource, filesStamp, filmPlaybook, readPlaybookFile, startFromFilm, writePlaybookChapter, writePlaybookCover, OMP_EXTENSION, OMP_MOST, builtinPlaybooks, installPlaybook, listPlaybooks, packPlaybook, projectPlaybook, replacedByUpdate, savePlaybook, draftFor, formChanges, takeForm, playbookLibrary, playbookSource, playbookTexts, tooNew, updateFromBuiltin, coverFromFilm, playbookStatus, playbookWriters, undoPlaybookRule } from './playbooks';
 import { catalogListing, downloadPlaybook, knownCatalog, playbookCatalog } from './playbook-catalog';
 import { exportPreset } from '../shared/export-presets';
 import { reviewBuild } from './film/review';
+import { TechnicalCheck } from './film/technical';
 import { contentRevision, currentVerification, isLive3d, readVerified, verifyFilm } from './film/verify';
 import { agentSkills, checkSkillDestination, checkSkillName, givenAt, skillFileOf, installSkill, listSkills, namedSkillsOf, openSkill, previewAgentSkill, previewSkill, previewSkillAddress, readChips, readSkillAddress, saveSkill, skillTurn, uninstallSkill, type NamedSkill } from './skills';
 import { FILM, FILM_MD, type PlaybookForAgent, buildDir, buildFilmOnce, filmSkill, handoff, playbookNotice, playbookSection, titleNotice, replyLanguage, skillWithProject, startFilm, watchFilm } from './film/film';
@@ -422,8 +422,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       channel === CHANNELS.useAgent || channel === CHANNELS.resetConversation || (!inFlight && taskKinds.has(channel)))) {
       return Promise.reject(new Error('Wait for the current task to finish.'));
     }
-    // The handler decides which calls may overlap. An MP4 export takes over the person's preview check.
-    const kind = !inFlight && !exporting && (!working || (working === reviewing && channel === CHANNELS.exportFilm))
+    const kind = !inFlight && !exporting && !working
       ? taskKinds.get(channel) : undefined;
     const run = () => listener(event, ...args);
     const result = kind && open ? runTask(channel, kind, open.project, args, run) : run();
@@ -522,49 +521,27 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     const started = Date.now();
     // What the export dialog shows (shared/api.ts ExportProgress), from the moment the file is chosen.
     let chosen = 0;
-    let latest: ExportProgress = { kind: 'mp4', done: 0, step: 'check', took: {}, seconds: 0, redrawn: 0 };
+    let latest: ExportProgress = { kind: 'mp4', done: 0, step: 'clips', took: {}, seconds: 0, redrawn: 0 };
     const tell = (progress: Omit<ExportProgress, 'seconds'>) => {
       latest = { ...progress, seconds: chosen ? Math.round((Date.now() - chosen) / 100) / 10 : 0 };
       exportShare = latest.done;
       send(EVENTS.exportProgress, latest);
     };
-    let checkTook: number | undefined;
     try {
-      // The check runs while the person chooses where to save, unless their last check already passed this build.
-      const checked =
-        state.reviewedClean === build.version
-          ? Promise.resolve()
-          : reviewBuild(build, openStage, controller.signal, { bundle: join(buildDir(state.project.path), `film-${build.version}.js`), dir: state.project.path }).then((review) => {
-              checkTook = Math.round((Date.now() - started) / 100) / 10;
-              const errors = review.issues.filter((issue) => issue.severity === 'error');
-              if (errors.length) throw new Error(`Before exporting: ${errors.map((issue) => issue.text).join('\n')}`);
-            });
-      // Settled here too, so a check that fails while the save dialog is open is not left unhandled; awaited below.
-      checked.catch(() => {});
-      let file: string | null;
-      try {
-        file = await where();
-      } catch (error) {
-        controller.abort();
-        await checked.catch(() => {});
-        throw error;
-      }
-      if (!file) {
-        controller.abort();
-        await checked.catch(() => {});
-        return null;
-      }
+      const checked = checkFilm(state, false);
+      const errors = (await checked).issues.filter(issue => issue.severity === 'error');
+      controller.signal.throwIfAborted();
+      if (errors.length) throw new Error(`Before exporting: ${errors.map(issue => issue.text).join('\n')}`);
+      const file = await where();
+      if (!file) return null;
+      await state.check.assertCurrent(checked);
       chosen = Date.now();
       const target = { file, preset: preset.id };
-      // A check still running is the export's first step; one that already passed is a step it took.
-      if (state.reviewedClean !== build.version && checkTook === undefined) tell({ kind: 'mp4', done: 0, step: 'check', took: {}, redrawn: 0, ...target });
-      await checked;
       controller.signal.throwIfAborted();
       if (open !== state || state.build?.version !== build.version)
         throw new Error('The film changed before export. Review the latest preview and export again.');
-      const before = checkTook === undefined ? {} : { check: checkTook };
       // Several stages at once, each a window drawing every n-th frame, as `oms render` draws with several browsers.
-      await exportFrames(state.project.path, build.version, file, (_, report) => tell({ kind: 'mp4', ...report, ...target, took: { ...before, ...report.took } }), controller.signal, openStage, ffmpegPath(), { stages: renderStages(), loudness: preset.loudness, title: state.project.title });
+      await exportFrames(state.project.path, build.version, file, (_, report) => tell({ kind: 'mp4', ...report, ...target }), controller.signal, openStage, ffmpegPath(), { stages: renderStages(), loudness: preset.loudness, title: state.project.title });
       exported = state.exportedFilm = file;
       // Every stage drew on the one path found for this Chrome (ADR 0022), said with the export.
       const path = await drawPath(await studioChrome(join(app.getAppPath(), 'resources')));
@@ -710,8 +687,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     browser?: Browser;
     /** The MP4 the film was last exported to while the project is open, for a handoff (film.ts). */
     exportedFilm?: string;
-    /** The build version the person's last check found with no error: an export of it need not check it again. */
-    reviewedClean?: number;
+    check: TechnicalCheck;
     /** Read live by the project’s long-lived tool server, never retained between turns. */
     builtinId?: BuiltinId;
     officialCommand?: string;
@@ -746,8 +722,12 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   /** The file the last export wrote: the one path the renderer may ask to be shown, without naming it. */
   let exported: string | null = null;
   let working: AbortController | null = null;
-  /** The person's check of the film while it runs (`working` too): an export started meanwhile stops it, checking itself. */
-  let reviewing: AbortController | null = null;
+  function checkFilm(state: NonNullable<typeof open>, recheck: boolean) {
+    if (!state.build) throw new Error('The film is not ready yet.');
+    return state.check.run(state.build, state.project.path, openStage, ffmpegPath(), () => {
+      if (open === state) void state.watcher?.rebuild().catch(error => logFailure('film.bundler-failed', error, { projectPath: state.project.path }));
+    }, recheck);
+  }
   /** The agent's turn (a message's, or Compress's) while one runs: `working` too, which other tasks also set. */
   let talking: AbortController | null = null;
 
@@ -1105,6 +1085,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     if (open) blenderBinding().release(open.project.path);
     for (const stage of stages) stage.close();
     if (release) releaseProject();
+    open?.check.clear();
     const watcher = open?.watcher;
     open = null;
     await Promise.all([watcher?.dispose(), rendering]);
@@ -1133,7 +1114,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       if (host.isDestroyed()) throw new Error('The window was closed.');
       await rememberProject(libraryFile(), project);
       project = await titled(project);
-      const state: NonNullable<typeof open> = { project, watcher: null, build: null, inputs: [], messages: null, allowed: new Set(), mcpLinks: new Set(), renders: new RenderJobs(project.path, { ffmpeg: ffmpegPath }), titleNews: [] };
+      const state: NonNullable<typeof open> = { project, check: new TechnicalCheck(), watcher: null, build: null, inputs: [], messages: null, allowed: new Set(), mcpLinks: new Set(), renders: new RenderJobs(project.path, { ffmpeg: ffmpegPath }), titleNews: [] };
       open = state;
       exported = null;
       task = question = null;
@@ -1150,6 +1131,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       if (project.film) {
         const watcher = await watchFilm(project.path, (result, inputs) => {
           if (open !== state) return;
+          state.check.clear();
           state.build = result;
           state.inputs = inputs;
           log(result.ok ? 'film.built' : 'film.build-failed', { projectPath: project.path, version: result.version, errors: result.errors });
@@ -2278,20 +2260,9 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       return use(projectAt(project.path));
     });
 
-    handle(CHANNELS.reviewFilm, async () => {
+    handle(CHANNELS.reviewFilm, async (_event, recheck?: unknown) => {
       const state = requireOpen();
-      if (working || exporting) throw new Error('Wait for the current task to finish before checking.');
-      const controller = new AbortController();
-      working = reviewing = controller;
-      try {
-        const result = await reviewBuild(state.build, openStage, controller.signal, { bundle: join(buildDir(state.project.path), `film-${state.build?.version ?? 0}.js`), dir: state.project.path, ffmpeg: ffmpegPath() });
-        if (open !== state || state.build?.version !== result.version) throw new Error('The film changed during the check. Check it again.');
-        if (!result.issues.some((issue) => issue.severity === 'error')) state.reviewedClean = result.version;
-        return result;
-      } finally {
-        if (working === controller) working = null;
-        if (reviewing === controller) reviewing = null;
-      }
+      return checkFilm(state, recheck === true && !exporting);
     });
 
     handle(CHANNELS.playbooks, () => playbookEntries());
@@ -2576,11 +2547,6 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     });
     handle(CHANNELS.undoRule, (_event, folder: unknown, rule: unknown) => undoPlaybookRule(folder, rule));
 
-    // Only the person confirms a reminder: the agent has no tool for it.
-    handle(CHANNELS.confirmReminder, (_event, id: unknown) => {
-      if (typeof id !== 'string') throw new Error('Name the reminder to confirm.');
-      return confirmReminder(requireOpen().project.path, id);
-    });
 
     handle(CHANNELS.history, () => new ProjectHistory(requireOpen().project.path).list());
     handle(CHANNELS.undoTurn, async (_event, checkpoint: unknown) => {
@@ -3113,7 +3079,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     handle(CHANNELS.stopAgent, async () => {
       interrupting = undefined;
       if (dispatching && !inFlight) cancelDispatch = true;
-      if (task && inFlight && task.kind === 'agent' && (!working || working !== reviewing)) task.status = 'stopped';
+      if (task && inFlight && task.kind === 'agent') task.status = 'stopped';
       talking?.abort();
       if (queue) { await queue.pause('stopped'); publishQueue(); }
     });
@@ -3372,9 +3338,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     handle(CHANNELS.exportFilm, async (event, presetId: unknown) => {
       const state = requireOpen();
       const preset = exportPreset(typeof presetId === 'string' ? presetId : 'original');
-      // The person's own check gives way: the export checks the film itself while they choose where to save it.
-      if (exporting || (working && working !== reviewing)) throw new Error('Wait for the current task to finish before exporting.');
-      reviewing?.abort();
+      if (exporting || working) throw new Error('Wait for the current task to finish before exporting.');
       return exportTo(state, preset, new AbortController(), async () => {
         const window = host.window?.() ?? BrowserWindow.fromWebContents(event.sender);
         const options = {
@@ -3590,6 +3554,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       dispatchHeld?.resume();
       // Only an explicit shutdown aborts active work. Keep the project and its writer until every call has settled.
       exporting?.abort();
+      open?.check.clear();
       working?.abort();
       // An external agent may not have returned the turn id needed for an interrupt yet. Closing its transport
       // rejects the pending request so finishTurn can still save the interrupted conversation before release.

@@ -1077,13 +1077,12 @@ export interface FilmIssue {
   scene?: string;
 }
 /**
- * The steps of each export, in order. An MP4's: the check (only where the person's own check had not passed this
- * build), the clips' copies to seek in (film/capture.ts seekCopies), opening the headless Chromes that draw, drawing the
+ * The steps of each export, in order. An MP4's: the clips' copies to seek in (film/capture.ts seekCopies), opening the headless Chromes that draw, drawing the
  * frames, joining the segments, and mixing the sound into the MP4. A film file's (.oms, oms-file.ts packProject):
  * reading the project's files, gzipping them, and writing the file.
  */
 export const EXPORT_STEPS = {
-  mp4: ['check', 'clips', 'open', 'draw', 'join', 'sound'],
+  mp4: ['clips', 'open', 'draw', 'join', 'sound'],
   oms: ['collect', 'compress', 'write'],
 } as const;
 export type ExportKind = keyof typeof EXPORT_STEPS;
@@ -1658,9 +1657,7 @@ export interface StudioApi {
   renameAsset(path: string, name: string): Promise<Asset[]>;
   /** Moves unused assets to the system's trash; resolves with the assets as they now are. */
   trashAsset(path: string | string[]): Promise<Asset[]>;
-  reviewFilm(): Promise<FilmReview>;
-  /** Keeps a check's reminder (kind `reminder`) confirmed by the person, until what it is about changes. */
-  confirmReminder(id: string): Promise<void>;
+  reviewFilm(recheck?: boolean): Promise<FilmReview>;
   history(): Promise<Checkpoint[]>;
   restoreCheckpoint(id: string): Promise<void>;
   /**
@@ -2001,7 +1998,6 @@ export const CHANNELS = {
   renameAsset: 'assets:rename',
   trashAsset: 'assets:trash',
   reviewFilm: 'film:review',
-  confirmReminder: 'film:confirm-reminder',
   history: 'project:history',
   restoreCheckpoint: 'project:restore',
   undoTurn: 'agent:undo-turn',

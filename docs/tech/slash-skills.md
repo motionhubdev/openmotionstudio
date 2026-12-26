@@ -30,7 +30,7 @@ Film stays in the base instructions. The [Skills page](skills.md) separates **My
 | `/voice-update` | Synthesize only a specified set of line IDs. See [speech approval and scope](sound-and-captions.md). |
 | `/media-search` | Find images, clips or sounds and their credit requirements; no import. |
 | `/review` | Inspect technical results and sampled frames, report evidence and limitations. No automatic fixes or delivery. |
-| `/export` | Check and verify the current cut, complete the linked checklist where applicable and report the MP4 returned by `export_film`. |
+| `/export` | Check and verify the current cut and report the MP4 returned by `export_film`. |
 
 ### Enforcement
 

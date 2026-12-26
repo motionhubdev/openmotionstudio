@@ -1,6 +1,6 @@
 # Playbooks: the technical plan
 
-> **Status:** Plan · **Updated:** 2026-12-24
+> **Status:** Plan · **Updated:** 2026-12-25
 
 How the [playbooks plan](../prd/playbooks.md) is built on today's playbook files ([playbook files](playbook-files.md), slice 1's rename of templates): what changes on
 disk, in the main process, for the agent, in the windows, in `oms` and on openmotion.studio, in what order, and what
@@ -171,7 +171,7 @@ a path: the playbook lives outside the project, where no agent's own file tools 
 - The instructions: open from the last film and settle `## Inputs` in conversation, asking only what the person has
   not said; judge each correction, and for a standing one call `add_rule`; ask (`ask_person`) before a request that
   goes against a rule, *this film only or change the rule*; propose any other chapter's change with `propose_change`;
-  record what it found on its own with `add_lesson`; run the checklist with `checklist` before saying the film is done.
+  record what it found on its own with `add_lesson`; use `checklist` on request from the Checklist chapter.
 
 A project whose playbook is not in the library (imported, the playbook still to come) is told only its name.
 
@@ -230,10 +230,8 @@ part of the plan for the least: a chapter is edited by hand on the page, and a f
   changes, not a new copy of this film's files.
 - **The cards** in the conversation: `add_rule` and `propose_change` approvals, Undo notices, and the conflict question,
   which is `ask_person`.
-- **Export** (`export-dialog.tsx`): each item shows the agent's result for this cut (unchecked, failed or passed).
-  The person can request a recheck without edits, or select items to ask for fixes in one message. Selection does
-  not change the findings. The agent should fix only those items and neither request starts an export. Technical
-  errors still block export; checklist results do not. After an export: for a film of no playbook, *Save it as a
+- **Export** uses the film's technical check, not the optional creative review in the Checklist chapter.
+  After an export: for a film of no playbook, *Save it as a
   playbook* (once); for a film whose kept files differ from the playbook's `files/`, *Start every film from this one's form*.
 - **The project's menu**: *Save as a playbook*.
 - **The draft panel** (`playbook-draft.tsx`): the agent's draft in plain words, *each film settles / every film keeps /
@@ -285,7 +283,7 @@ The plan's slices, in the order that keeps each one's code from being written tw
 | 2 | **The next film** (built) | `playbookSection` from the playbook's folder (a session's snapshot and each turn's changes), no project copy, the opening notice, `read_playbook`, `start_from_film`, needs met or missing | the loop's first half |
 | 3 | **Rules at the moment** (built) | `changePlaybook` with its lock, versions by day, `add_rule` and Undo, `propose_change`, `add_lesson`; carry-back removed | the loop's second half, and the first writers that run at once |
 | 4 | **A film becomes a playbook** (built; several films later) | `draftFor`, `inferNeeds`, `draft_playbook`, the draft panel, `savePlaybook`, several films, `takeForm`, the export offers | needs slice 3's writers |
-| 5 | **The editor and the page** (built) | the Playbook workspace, `checklist` in the reader and at export, examples, versions, sharing without lessons by default | needs slice 3's versions |
+| 5 | **The editor and the page** (built) | the Playbook workspace, `checklist` in the reader, examples, versions, sharing without lessons by default | needs slice 3's versions |
 | 6 | **Another computer** (built) | the film file's two `.oms/` entries, install by id, attaching later | needs slice 1's id |
 
 Each is one branch and pull request, passes the gate on three platforms, and carries its CHANGELOG entry and its

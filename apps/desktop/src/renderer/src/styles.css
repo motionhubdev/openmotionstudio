@@ -1172,9 +1172,15 @@ input[type='radio'] {
   align-items: stretch;
 }
 
-.export > .button.accent:first-child {
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
+.export > .film-check {
+  border-radius: var(--r-button) 0 0 var(--r-button);
+  border-right: 0;
+}
+.export > .film-check[data-state='error'] :is(svg, strong) { color: var(--bad); }
+.export > .film-check[data-state='warning'] :is(svg, strong) { color: color-mix(in srgb, var(--changed) 68%, var(--text)); }
+.export > .button.accent:not(.export-more) { border-radius: 0; }
+@media (max-width: 1080px) {
+  .export .film-check span { position: absolute; clip-path: inset(50%); }
 }
 
 .export > .export-more {
@@ -1287,24 +1293,11 @@ input[type='radio'] {
 .playbook-rule-edit input {
   flex: 1;
 }
-.share-choices,
-.export-checklist {
+.share-choices {
   display: flex;
   flex-direction: column;
   gap: 8px;
   margin: 12px 0;
-}
-.export-checklist {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr) max-content;
-  column-gap: 10px;
-}
-.checklist-heading {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
 }
 .checklist-item {
   display: grid;
@@ -1347,10 +1340,6 @@ input[type='radio'] {
 .checklist-item button[aria-pressed='true'] {
   color: var(--accent);
   border-color: currentColor;
-}
-.export-checklist > button {
-  grid-column: 1 / -1;
-  justify-self: end;
 }
 .share-choices label {
   display: flex;
@@ -4043,36 +4032,6 @@ kbd {
   font-size: 12px;
   line-height: 1.6;
 }
-.history-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.history-list > li {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-panel);
-  background: var(--bg);
-}
-.history-list strong {
-  font-size: 13px;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-.history-heading {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 8px;
-  color: var(--muted);
-  font-size: 10px;
-}
 /* A name or an identifier in an eyebrow is written as it is (the brand, a scene's id), never in capitals. */
 .eyebrow .verbatim {
   text-transform: none;
@@ -4093,18 +4052,6 @@ kbd {
   font-size: 13px;
   font-weight: 600;
   color: var(--text);
-}
-.history-list details {
-  color: var(--muted);
-  font-size: 11px;
-}
-.history-list details ul {
-  padding: 8px 0 0 14px;
-  overflow-wrap: anywhere;
-}
-.history-list .button {
-  align-self: flex-start;
-  font-size: 11px;
 }
 .dialog-actions {
   display: flex;
@@ -4773,65 +4720,6 @@ kbd {
   scrollbar-color: var(--line) transparent;
 }
 
-.review-summary {
-  display: flex;
-  gap: 10px;
-  padding: 14px;
-  border-radius: var(--r-button);
-  background: var(--bg);
-  border: 1px solid var(--line);
-}
-.review-summary > svg {
-  flex: none;
-  color: var(--good);
-}
-.review-summary.has-errors > svg {
-  color: var(--bad);
-}
-.review-summary strong {
-  font-size: 12px;
-  font-weight: 500;
-}
-.review-summary p {
-  margin-top: 4px;
-  font-size: 11px;
-  color: var(--muted);
-}
-.issue-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.issue-list > li {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-button);
-}
-.issue-list p {
-  font-size: 12px;
-  line-height: 1.6;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-  max-height: 160px;
-  overflow: auto;
-}
-.issue-actions {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-}
-.issue-actions .quiet {
-  display: flex;
-  gap: 4px;
-  align-items: center;
-  font-size: 11px;
-}
 /* While a turn runs: its plan's card when it has one, then one quiet line of what it does now, unframed, so the log
    does not end in an empty box. */
 .agent-progress {
@@ -5058,9 +4946,6 @@ kbd {
 .context-meter .mono {
   font-size: 10px;
   font-variant-numeric: tabular-nums;
-}
-.export-lede {
-  color: var(--muted);
 }
 .export-spec {
   display: flex;
