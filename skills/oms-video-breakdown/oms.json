@@ -2,7 +2,7 @@
   "manifest": 0,
   "kind": "skill",
   "id": "video-breakdown",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "name": "Video Breakdown",
   "activation": "command",
   "description": "Map shots, movement and sound with time evidence",

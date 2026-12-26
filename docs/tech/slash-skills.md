@@ -1,6 +1,6 @@
 # Commands and skills in Studio
 
-> **Status:** Current · **Updated:** 2026-12-24
+> **Status:** Current · **Updated:** 2026-12-25
 
 How does Studio resolve a slash selection or a spoken request, and what may the agent do during that task?
 
@@ -47,5 +47,7 @@ Only the person selects these workflows. The Studio host loads a verified local 
 | `/video-breakdown` | Time-coded analysis in the conversation, optionally a written report |
 | `/video-recreate` | A proposed shots.md, then an editable film after the person confirms |
 | `/motion-extract` | A checked, project-local one-file MOTION.md |
+
+All three guides (2.4.0) accept a chat upload, a reference from the project library, a project video such as `media/clip.mp4`, or a URL. Use the reference ID or exact project path without copying the asset. For a page, look for a direct HTTPS video link in the approval-controlled Studio browser. During these commands `save_media` saves the linked video as a reference for study, not as a film asset. If the link cannot be obtained, ask for a direct link or attachment. Outside Studio the command-line guides use an authorized local download, not a URL argument.
 
 The workflows share the reference index and revisioned text observations in references.json via reference_notes. Removing the reference drops these notes. study_reference accepts up to 12 requested seek times. compare_reference returns three paired samples by default or up to six explicit pairs. Image times are requested seeks. See [audiovisual analysis](reference-av.md) for decoded timestamps, sound diagnostics and benchmark data. check_motion validates a local motion and expands its tokens. They can reuse a saved breakdown. References remain isolated under ADR 0027. Agent instructions govern edits and approval sequencing, including on coding agents with their own file access. They are not OS permissions. Persistent measurement caches, automated trajectory fitting and frame-accurate retiming are future work.

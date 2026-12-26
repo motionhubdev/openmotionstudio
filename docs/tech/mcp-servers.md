@@ -1,6 +1,6 @@
 # MCP servers
 
-> **Status:** Current · **Updated:** 2026-12-22
+> **Status:** Current · **Updated:** 2026-12-25
 
 How the person's MCP servers reach every agent: the built-in one and the coding agents the Studio drives. Covers the
 Studio as the one MCP client and a gateway, the recommended catalogue, custom servers, keys, permissions, and the
@@ -276,6 +276,7 @@ and listens for the browser's return.
   network. `from` and `seconds` keep a part of a long clip or sound in `media/` and the whole file in
   `.oms/originals/`, and a link with a source is credited in `media/credits.json` with its licence `not stated`, which
   the licence reminder keeps asking about. Every agent, built-in or outside, has `save_media` in every project.
+  During an [official reference command](slash-skills.md#installed-official-skills), `save_media` instead saves a direct video link as a study-only reference under `.oms/references/` and returns its ID. A page URL is not a video link; the agent first looks for the link in the Studio browser under its approval rules.
   It also keeps a picture the agent's own image generation made (Codex's, which saves it under its own home), given
   by the path in Codex's `imageGeneration` item: the Studio remembers that path with the session's links and reads
   that file and no other on this computer, into `media/` under the name the agent gave, never over a file.

@@ -1350,7 +1350,10 @@ export function Assistant({
         if (state.error) {
           const revision = events;
           window.studio.conversation().then(result => {
-            if (live && events === revision) setItems(result.items);
+            if (live && events === revision) {
+              setItems(result.items);
+              setSuggestion(result.suggestion ?? '');
+            }
           }, notice);
         }
       }
@@ -1395,9 +1398,10 @@ export function Assistant({
       if (event.type === 'marker' && event.marker === 'compacted') setContext(null);
     });
     window.studio.conversation().then(
-      ({ items, running, skills }) => {
+      ({ items, running, skills, suggestion }) => {
         if (!live || events > 0) return;
         setItems(items);
+        if (!running) setSuggestion(suggestion ?? '');
         setChips(skills);
         setHeldSkills(skills);
         // A turn already running (this panel drawn again while it ran) is taken up here, until its end event.
@@ -1678,6 +1682,7 @@ export function Assistant({
     setUndoing(true);
     try {
       const { text } = await window.studio.undoTurn(checkpoint);
+      setSuggestion('');
       setItems((await window.studio.conversation()).items);
       // The message comes back to the composer, to change and send again.
       setEntry(current => current.text || current.quotes?.length ? current : { text });
@@ -1730,6 +1735,7 @@ export function Assistant({
   async function reset() {
     try {
       await window.studio.resetConversation();
+      setSuggestion('');
       // The main process keeps the items and adds the divider; the panel reads them back as they now stand.
       setItems((await window.studio.conversation()).items);
       setContext(null);
@@ -2406,6 +2412,7 @@ export function Assistant({
           }
           aria-label={tr("Message")}
           onChange={(e) => {
+            setSuggestion('');
             const value = e.target.value;
             const pasted = ['insertFromPaste', 'insertFromDrop'].includes((e.nativeEvent as InputEvent).inputType);
             const literal = value.startsWith('/') && (pasted || !!entry.literal);

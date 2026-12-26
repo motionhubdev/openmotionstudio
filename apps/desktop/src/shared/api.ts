@@ -854,7 +854,7 @@ export type AgentEvent =
   | { type: 'thinking'; text: string }
   /** The agent lost its model's reply and asks again by itself (`why`, as it says it): shown while the turn runs, kept nowhere. */
   | { type: 'retrying'; why?: string }
-  /** The message the agent offers the person to send next (`suggest_next`): shown in the composer, and kept nowhere. */
+  /** A completed turn's optional composer hint, kept separately from chat messages. */
   | { type: 'suggestion'; text: string }
   /** A natural-language task may continue through the current question, just like a selected chip. */
   | { type: 'builtin-task'; id: import('./builtin-commands').BuiltinId }
@@ -1758,7 +1758,7 @@ export interface StudioApi {
    * The open project's conversation with the agent, and whether a turn of it runs now: a panel drawn again while one
    * runs (a reload) takes it up there, its open cards still to answer, until the turn's end event.
    */
-  conversation(): Promise<{ items: ChatItem[]; running: boolean; /** The skills the conversation names, in order (ADR 0065). */ skills: string[] }>;
+  conversation(): Promise<{ items: ChatItem[]; running: boolean; suggestion?: string; /** The skills the conversation names, in order (ADR 0065). */ skills: string[] }>;
   /** Sends a message, with the places marked on the picture, to the agent; resolves when its turn ends. */
   /** Sends the person's message with the skills its chips name (ADR 0065). */
   sendMessage(text: string, marks: Mark[], refs: Reference[], version: number, skills: string[], skillId?: string): Promise<{ ok: boolean }>;

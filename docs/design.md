@@ -1,6 +1,6 @@
 # Design
 
-> **Status:** Current · **Updated:** 2026-12-24
+> **Status:** Current · **Updated:** 2026-12-25
 
 The Studio's visual system: its identity, colour, type, shape, icons, the workspace's layout, and the rules components follow.
 
@@ -461,9 +461,9 @@ not agents or exports. Switching to another application leaves playback alone.
   the stage says the agent is working in a dark pill over its top left. The composer grows with its text up to 180px; Enter
   sends, Shift+Enter breaks the line, ↑ on its first line goes to the text's start and from there back through the
   messages of the conversation the person sent, and ↓ on its last goes to its end and from there forward to what they
-  were writing; when a turn ends with the agent's
-  `suggest_next`, the empty composer shows it as its placeholder in `--muted` with a Tab key at its right, and Tab or →
-  takes it in to be read and sent (Escape sets it aside; it is kept nowhere and goes with the next turn); + and @ at its start (+ opens, upward, Add reference files, From the assets and From the motion library; external files added through the assistant and pasted screenshots join the reference library, not media/), and at its end its agent as a quiet chip beside the send controls.
+  were writing. After a successful reply without a question, the empty composer shows the agent's `suggest_next` or a local suggestion
+  in `--muted` with a Tab key at its right. Tab or → takes it in to be read and sent (Escape sets it aside; the latest suggestion
+  survives reopening the project until the next turn); + and @ at its start (+ opens, upward, Add reference files, From the assets and From the motion library; external files added through the assistant and pasted screenshots join the reference library, not media/), and at its end its agent as a quiet chip beside the send controls.
   The assistant's head is hide, then the context
   meter (a 36 px bar, muted, `--accent` from four fifths full, and the tokens used over the model's window in mono; the
   exact count on hover), shown only where the agent says its window, kept until the next turn reports one or the

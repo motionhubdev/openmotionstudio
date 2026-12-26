@@ -72,6 +72,7 @@ import type { MessageParam } from '@motionhub/harness';
 import { caller, failure } from './agent/model';
 import { seesPicture, serviceModels, testProvider } from './agent/test-connection';
 import { allowsBuiltinTool, BROWSE_TOOLS, PLAYBOOK_TOOLS, TOOLS, type ToolContext, placeIn } from './agent/tools';
+import { nextPrompt } from './agent/next-prompt';
 import { findSandbox } from './agent/shell';
 import type { BuildContext } from 'esbuild';
 import { coverJpeg, exportFrames, keepCover, renderStages, sceneStills, type Stage } from './film/capture';
@@ -190,8 +191,15 @@ interface AgentState {
   kind: AgentKind;
   thread?: string;
   items: ChatItem[];
+  /** Empty when the last turn deliberately left no hint. Never included in model history. */
+  suggestion?: string;
   /** The skills the person named for this conversation, and what the agent was last given of each (ADR 0065). */
   skills?: NamedSkill[];
+}
+
+function turnSuggestion(items: ChatItem[], offered?: string): string {
+  if (items.some(item => item.kind === 'tool' && (item.ask || item.name === 'ask_person'))) return '';
+  return offered || nextPrompt(items);
 }
 
 const agentFile = (dir: string): string => join(dir, STATE_DIR, 'agent.json');
@@ -716,6 +724,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     builtinId?: BuiltinId;
     officialCommand?: string;
     requestText?: string;
+    pendingSuggestion?: string;
     /** The export the agent started with export_film: within its turn, which stops it at its end. */
     agentExport?: { controller: AbortController; done: Promise<{ file: string; gpu: boolean } | Error | null> };
     /**
@@ -827,6 +836,15 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         items: Array.isArray(saved.items) ? saved.items : [],
       };
       const named = namedSkillsOf(saved.skills);
+      if (typeof saved.suggestion === 'string' && saved.suggestion.length <= 200 && !/[\r\n]/.test(saved.suggestion)) {
+        state.agent.suggestion = saved.suggestion;
+      } else if (saved.suggestion === undefined && state.agent.items.at(-1)?.kind === 'assistant') {
+        // An existing project can resume from its last reply without another model call.
+        const items = state.agent.items;
+        const start = items.findLastIndex(item => item.kind === 'user' && !item.steered);
+        if (start >= 0 && !items.slice(start).some(item => item.kind === 'marker' || item.kind === 'notice'))
+          state.agent.suggestion = turnSuggestion(items.slice(start));
+      }
       if (named.length) state.agent.skills = named;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
@@ -1634,6 +1652,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       failed('usage', "This turn could not be added to the project's usage log.", error);
     }
 
+    if (turn.kept.items[turn.start]?.kind === 'user') {
+      turn.kept.suggestion = outcome.ok && !turn.stopped && !asked && !notice?.error
+        ? turnSuggestion(turn.kept.items.slice(turn.start), state.pendingSuggestion) : '';
+    }
     const end = (): AgentEvent => ({
       type: 'end',
       notice: outcome.notice,
@@ -1647,6 +1669,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     } catch (error) {
       failed('conversation', 'This turn could not be saved with the conversation, so it will be missing when the project opens again.', error, { items: turn.kept.items.length });
     }
+    if (turn.kept.suggestion && turn.kept.items[turn.start]?.kind === 'user')
+      turn.emit({ type: 'suggestion', text: turn.kept.suggestion });
     turn.emit(end());
 
     return { ok: outcome.ok };
@@ -1878,9 +1902,9 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         if (open !== state || !talking || talking.signal.aborted || !state.ask) throw new Error('No active editor turn.');
         send(EVENTS.agent, { type: 'workspace-request', request } satisfies AgentEvent);
       },
-      // Shown in the composer while this project is open, and kept nowhere (applyEvent keeps no `suggestion`).
+      // Wait until the turn ends: a later question or cancellation takes precedence.
       suggest: (text) => {
-        if (open === state) send(EVENTS.agent, { type: 'suggestion', text } satisfies AgentEvent);
+        if (open === state && talking && !talking.signal.aborted && state.requestText !== undefined) state.pendingSuggestion = text;
       },
       blenderExample: async () => {
         const taken = await takeBlenderExample(dir);
@@ -2051,7 +2075,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
               async source => (await turn({ title: 'Import from Grok into media/?', detail: source, choices: ['once', 'deny'] })) === 'once');
           } : undefined,
           // A link no server gave is fetched only once the person says yes, through the turn running when it comes.
-          saveMedia: async (input) => saveLink({ dir, links: state.mcpLinks, ask: state.ask, emit: state.emit }, input, { ffmpeg: ffmpegPath, t: await studioTranslator() }),
+          saveMedia: async (input) => saveLink({ dir, links: state.mcpLinks, ask: state.ask, emit: state.emit }, input, { studyOnly: !!state.officialCommand, ffmpeg: ffmpegPath, t: await studioTranslator() }),
           // A repository's first clone asked through the turn running when it comes (ADR 0060).
           getRepository: async (repo, ref) => getRepository({ dir, ask: state.ask, emit: state.emit, token: () => providers().githubToken() }, repo, ref, { t: await studioTranslator() }),
           // The project's browser, in its window only, driven through the turn running when a call comes (ADR 0051).
@@ -2600,6 +2624,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         await history.restore(checkpoint);
         await state.watcher?.rebuild();
         state.lastTurn = undefined;
+        agent.suggestion = '';
         if (turn.native !== undefined) {
           state.messages = messages.slice(0, turn.native);
           await saveConversation(state.project.path, state.messages);
@@ -3080,7 +3105,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     }
     handle(CHANNELS.conversation, async () => {
       const agent = open ? await agentOf(open) : null;
-      return { items: agent?.items ?? [], running: talking !== null, skills: (agent?.skills ?? []).map((skill) => skill.name) };
+      return { items: agent?.items ?? [], running: talking !== null, ...(agent?.suggestion ? { suggestion: agent.suggestion } : {}), skills: (agent?.skills ?? []).map((skill) => skill.name) };
     });
     handle(CHANNELS.resetConversation, async () => {
       if (queueEdits) throw new Error('Wait for the current task to finish.');
@@ -3249,7 +3274,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         tools.proposeTitle = (titles, why) => proposeTitle(state, titles, why, show);
         tools.exportFilm = (preset) => exportForAgent(state, preset);
         // Any file the film uses comes in through save_media: a link no server gave only once the person says yes.
-        tools.saveMedia = async (input) => saveLink({ dir, links: state.mcpLinks, ask, emit: show }, input, { ffmpeg: ffmpegPath, t: await studioTranslator() });
+        tools.saveMedia = async (input) => saveLink({ dir, links: state.mcpLinks, ask, emit: show }, input, { studyOnly: !!state.officialCommand, ffmpeg: ffmpegPath, t: await studioTranslator() });
         // A GitHub repository cloned for the agent to read, its first clone asked (ADR 0060).
         tools.getRepository = async (repo, ref) =>
           getRepository({ dir, ask, emit: show, signal: controller.signal, token: () => providers().githubToken() }, repo, ref, { t: await studioTranslator() });
@@ -3312,6 +3337,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           return result;
         };
         if (guide) content.push({ type: 'text', text: guide });
+        agent.suggestion = '';
         if (!provider) return await settle(await outsideTurn(state, agent, history, { content, said }, controller.signal));
         const messages = await conversation(state);
         const native = messages.length;
@@ -3361,6 +3387,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         delete state.builtinId;
         delete state.officialCommand;
         delete state.requestText;
+        delete state.pendingSuggestion;
         delete state.ask;
         // A turn that failed before its end was recorded leaves no render job running either.
         await state.renders.end();

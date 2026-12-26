@@ -2,7 +2,7 @@
 
 See [audiovisual analysis and acceptance](reference-av.md) for the new tools, command workflows and measurements.
 
-> **Status:** Current · **Updated:** 2026-12-24
+> **Status:** Current · **Updated:** 2026-12-25
 
 How a person remakes a video they admire in the Studio, end to end: what they do, what lands on the disk, and what the
 agent and the preview do, on the decisions of [ADR 0027](../adr/0027-a-reference-video-is-studied-never-shown.md).
@@ -145,7 +145,7 @@ to the trash clears the authorization. An unreadable list stops the build rather
 - **use_reference** copies a requested original into media/ or extracts a specified video span without modifying the reference. Reuse matching files. Ask first when the requested use is ambiguous. Analysis, style matching and the optional reference workflows do not need a copy. Explicit imports via Assets still go straight to media/.
 
 - **`study_reference(name?, from?, to?, frames?, times?)`**, built in and in `STUDIO_TOOLS` for Claude Code and Codex. No name
-  lists the references; a name (or id), a range inside the file and 1 to 12 frames (8 by default) answer **one JPEG**
+  lists references and project videos. A reference ID, unambiguous name or exact `media/` video path, a range inside the file and 1 to 12 frames (8 by default) answer **one JPEG**
   tiled at most 1280 wide and sent at most 1024 (ADR 0066): frames just after each cut in the range first, then each the time farthest from those chosen,
   tiled left to right and top to bottom (`tile`, no `drawtext`, so no face ships for it); with text giving each
   frame's time and the cuts.

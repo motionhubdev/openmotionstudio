@@ -8,7 +8,7 @@ import { folderName, projectSource } from './project';
 import { assetKind as kind } from '../shared/asset-kinds';
 import { checkReferenceFiles, importMediaFiles, movedMedia } from './references';
 export { ASSET_EXTENSIONS } from '../shared/asset-kinds';
-export async function projectAssets(dir: string): Promise<Asset[]> {
+export async function mediaFiles(dir: string): Promise<Asset[]> {
   const assets: Asset[] = [];
   const folder = await writablePath(dir, 'media');
   const walk = async (path: string): Promise<void> => {
@@ -37,10 +37,15 @@ export async function projectAssets(dir: string): Promise<Asset[]> {
     }
   };
   await walk(folder);
+  return assets.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export async function projectAssets(dir: string): Promise<Asset[]> {
+  const assets = await mediaFiles(dir);
   // A file is in use when the film's code names it by its path in the project.
   const source = assets.length ? await projectSource(dir) : '';
   for (const asset of assets) asset.used = source.includes(asset.path);
-  return assets.sort((a, b) => a.name.localeCompare(b.name));
+  return assets;
 }
 /**
  * The asset at `path` as the panel lists it, or an error: the renderer can name only a file under media/ the Studio

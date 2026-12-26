@@ -28,7 +28,13 @@ it('ships independent skill packages with working relative links and shared work
     if (name === 'oms') continue;
     const guide = guides[name.slice(4)];
     expect(guide).toContain(md.split('\n## Workflow\n')[1]!.trim());
-    expect(guide).toContain('study_reference');
+    expect(guide).toContain('study_reference({name:"media/clip.mp4"})');
+    expect(guide).toContain('study_reference({})');
+    expect(guide).toContain('chat upload');
+    expect(guide).toContain('save_media');
+    expect(guide).toContain('browse_open');
+    expect(guide).toContain('returned reference ID');
+    expect(await at(name + '/references/cli.md')).toContain('local path of an authorized download');
     expect(guide).toContain('scan:true');
     expect(guide).toContain('track:[');
     expect(guide).toContain('detail:true');

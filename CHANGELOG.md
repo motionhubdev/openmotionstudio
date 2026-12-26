@@ -3,6 +3,22 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-25 — Restore next-message suggestions across agents
+
+- **What:** The empty composer offers a local next step if an agent finishes a reply without suggesting one. The latest hint reappears on reopening the project. Questions take precedence.
+- **Why:** A useful follow-up should not depend on an optional tool call or require a second model request.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** `apps/desktop/src/main/workspace.ts`, `docs/design.md`.
+
+## 2026-12-25 — Study project media and links alongside attachments
+
+- **What:** Video Breakdown, Video Recreate and Motion Extract can study project media in place, reference files, chat attachments and approved HTTPS media links.
+- **Why:** A clip already in the project should not need a second upload. Online study sources stay separate from film assets.
+- **Breaking:** None.
+- **Upgrade:** Update the three official skills in Studio.
+- **Refs:** `apps/desktop/src/main/agent/tools.ts`, `apps/desktop/src/main/references.ts`, `skills/`.
+
 ## 2026-12-24 — Remove safe-area guides from the preview
 
 - **What:** Removed the Guides button, both overlay frames and the G shortcut.

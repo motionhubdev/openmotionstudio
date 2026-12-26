@@ -94,7 +94,7 @@ describe('projectPath', () => {
     const target = await mkdtemp(join(tmpdir(), 'oms-tools-target-'));
     try {
       await mkdir(join(dir, '.oms'));
-      await symlink(target, join(dir, '.oms', 'scratch'));
+      await symlink(target, join(dir, '.oms', 'scratch'), 'junction');
       await expect(writablePath(dir, '.oms/scratch/x.txt')).rejects.toThrow(/symbolic link/);
     } finally {
       await rm(target, { recursive: true, force: true });
@@ -109,8 +109,8 @@ describe('projectPath', () => {
       expect(placeIn(dir, '.oms/session.json')).toBe('protected');
       expect(placeIn(dir, '../elsewhere.txt')).toBe('outside');
       await mkdir(join(dir, '.oms'));
-      await symlink(target, join(dir, '.oms', 'scratch'));
-      await symlink(target, join(dir, 'parts'));
+      await symlink(target, join(dir, '.oms', 'scratch'), 'junction');
+      await symlink(target, join(dir, 'parts'), 'junction');
       expect(placeIn(dir, '.oms/scratch/notes.md')).toBe('protected');
       expect(placeIn(dir, 'parts/a.tsx')).toBe('protected');
     } finally {
@@ -491,6 +491,26 @@ describe('reference files', () => {
 });
 
 describe('study_reference', () => {
+  it('studies a dropped project clip across official skills without a chat attachment', async () => {
+    const name = 'media/launch.mp4';
+    await mkdir(join(dir, 'media'));
+    await new Promise<void>((done, fail) =>
+      execFile(ffmpegStatic!, ['-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=s=160x90:r=25:d=1', '-pix_fmt', 'yuv420p', join(dir, name)], e => e ? fail(e) : done()),
+    );
+    expect((await runTool('study_reference', {}, ctx)).text).toContain(name);
+    for (const skill of ['video-breakdown', 'video-recreate', 'motion-extract']) {
+      ctx.officialSkill = () => skill;
+      const result = await runTool('study_reference', { name, scan: true }, ctx);
+      expect(result.ok, result.text).toBe(true);
+      expect(JSON.parse(result.text)).toMatchObject({ id: name, video: { frames: 25 } });
+      expect((await runTool('use_reference', { name }, ctx)).ok).toBe(false);
+    }
+    expect((await runTool('study_reference', { name: 'launch.mp4', frames: 2 }, ctx)).image).toBeTruthy();
+    const saved = await runTool('reference_notes', { name, revision: 0, observations: 'One uninterrupted shot.' }, ctx);
+    expect(saved.ok, saved.text).toBe(true);
+    expect((await runTool('reference_notes', { name }, ctx)).text).toContain('One uninterrupted shot.');
+  });
+
   it('lists the references, refuses a range outside one, and answers frames as one picture with their times', async () => {
     expect((await runTool('study_reference', {}, ctx)).text).toContain('no reference files');
     const clip = join(dir, 'launch.mp4');

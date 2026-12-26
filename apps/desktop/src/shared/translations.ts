@@ -1,5 +1,17 @@
 // Interface messages only; never translate project content or model identifiers.
 export const zh: Record<string, string> = {
+  "Sketch out a character turnaround and {count} key visuals.": "先设计角色三视图和 {count} 张关键视觉。",
+  "Sketch out a character turnaround and key visuals.": "先设计角色三视图和关键视觉。",
+  "Design front, side and back views of this character.": "先设计这个角色的正面、侧面和背面三视图。",
+  "Describe the composition and lighting for each key visual.": "描述每张关键视觉的构图和光线。",
+  "Turn this idea into a shot list with timings.": "把这个创意整理成带时间的分镜表。",
+  "Plan a short music video featuring this character.": "用这个角色设计一支音乐短片。",
+  "Mark the beats and transitions in this track and suggest what to listen for.": "标出这版音乐的重拍和转折点，告诉我试听时重点听哪里。",
+  "Design an original character inspired by this visual style.": "参考这种视觉风格，设计一个原创角色。",
+  "Turn the analysis into a shot list for an original short.": "根据分析结果，为一支原创短片设计分镜。",
+  "Break down the shots, motion and musical timing of the downloaded video.": "帮我拆解刚下载的视频，分析镜头、动效和音乐节奏。",
+  "Review the pacing and suggest one improvement.": "检查影片节奏，提出一条改进建议。",
+  "What next step would you recommend, and why?": "下一步你建议做什么？为什么？",
   "Close workspace": "关闭工作区",
   "Close other workspaces": "关闭其他工作区",
   "Close all workspaces": "关闭全部工作区",

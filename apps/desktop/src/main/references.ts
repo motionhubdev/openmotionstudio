@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { basename, extname, join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { BRIEF_FILES, MAX_ASSET_BYTES, type ReferenceList, type ReferenceVideo } from '../shared/api';
+import { BRIEF_FILES, MAX_ASSET_BYTES, type Asset, type ReferenceList, type ReferenceVideo } from '../shared/api';
 import { ASSET_EXTENSIONS as REFERENCE_FILE_EXTENSIONS, assetKind } from '../shared/asset-kinds';
 import { forgetScan } from './reference-scan';
 import { STATE_DIR } from './project';
@@ -30,7 +30,9 @@ const MAX_CUTS = 500;
 
 export const referencesDir = (dir: string): string => join(dir, STATE_DIR, 'references');
 const listFile = (dir: string): string => join(dir, STATE_DIR, 'references.json');
-export const referenceFile = (dir: string, ref: Pick<ReferenceVideo, 'file'>): string => join(referencesDir(dir), ref.file);
+const isMedia = (file: string) => file.startsWith('media/') && file.split('/').every(part => part && !part.startsWith('.') && !/[\\:\0]/.test(part)) && !!assetKind(file);
+export const referenceFile = (dir: string, ref: Pick<ReferenceVideo, 'file'>): string =>
+  join(isMedia(ref.file) ? dir : referencesDir(dir), ref.file);
 /**
  * Whether a listed reference names a file the Studio could have written: its id, a known extension, in references/.
  * The list sits in the project folder, which can arrive from anywhere, so nothing else in it is trusted with a path.
@@ -109,7 +111,9 @@ const run = (ffmpeg: string, args: string[], timeout: number): Promise<string> =
 
 /** What ffmpeg says of a video: its length, picture size, rate and whether it has sound; null when it is none. */
 export async function probeVideo(ffmpeg: string, file: string): Promise<Pick<ReferenceVideo, 'seconds' | 'width' | 'height' | 'fps' | 'audio'> | null> {
-  const said = await run(ffmpeg, ['-i', file], 30_000);
+  // A project can disguise a playlist as a clip. Only probe the supported containers, not external inputs.
+  const input = ['-protocol_whitelist', 'file,pipe', '-format_whitelist', 'mov,mp4,m4a,3gp,3g2,mj2,matroska,webm', '-i', file];
+  const said = await run(ffmpeg, input, 30_000);
   // the picture's stream, not a cover picture an MP4 or MOV may carry as a video stream of its own
   const line = said.split('\n').find((l) => /Stream #.*Video:/.test(l) && !l.includes('(attached pic)'));
   const video = line ? /(\d{2,5})x(\d{2,5})/.exec(line.slice(line.indexOf('Video:'))) : null;
@@ -118,7 +122,7 @@ export async function probeVideo(ffmpeg: string, file: string): Promise<Pick<Ref
   // A WebM a browser recorded says `Duration: N/A`: its length is where a copy of its stream ends.
   const seconds =
     hms(/Duration: (\d+):(\d+):(\d+(?:\.\d+)?)/.exec(said)) ??
-    hms([...(await run(ffmpeg, ['-i', file, '-map', '0:v:0', '-c', 'copy', '-f', 'null', '-'], 120_000)).matchAll(/time=(\d+):(\d+):(\d+(?:\.\d+)?)/g)].at(-1));
+    hms([...(await run(ffmpeg, [...input, '-map', '0:v:0', '-c', 'copy', '-f', 'null', '-'], 120_000)).matchAll(/time=(\d+):(\d+):(\d+(?:\.\d+)?)/g)].at(-1));
   if (seconds === null || !(seconds > 0)) return null;
   const fps = /([\d.]+) fps/.exec(line) ?? /([\d.]+) tbr/.exec(line);
   return {
@@ -191,7 +195,7 @@ export async function checkReferenceFiles(ffmpeg: string, paths: (string | Buffe
         throw new Error('The pasted picture is not a PNG.');
       let seconds = 0;
       if (kind === 'audio' && typeof path === 'string') {
-        const said = await run(ffmpeg, ['-protocol_whitelist', 'file,pipe', '-i', path], 30_000);
+        const said = await run(ffmpeg, ['-protocol_whitelist', 'file,pipe', '-format_whitelist', 'mp3,wav,mov,mp4,m4a,3gp,3g2,mj2,ogg', '-i', path], 30_000);
         const time = /Duration: (\d+):(\d+):(\d+(?:\.\d+)?)/.exec(said);
         if (time) seconds = Number(time[1]) * 3600 + Number(time[2]) * 60 + Number(time[3]);
         if (!seconds || !/Stream #[^\n]*Audio:/.test(said)) throw new Error(name + ' is not a sound the Studio can read.');
@@ -351,15 +355,81 @@ const changeReference = (dir: string, id: unknown, change: (list: ReferenceList,
   return referenceList(dir);
   });
 
+async function checkedMedia(dir: string, file: string) {
+  if (!isMedia(file)) throw new Error('Invalid project media path.');
+  let path = dir;
+  let info;
+  for (const part of file.split('/')) {
+    path = join(path, part);
+    info = await checkLink(path);
+  }
+  if (!info?.isFile() || info.nlink !== 1) throw new Error('The asset is missing or linked.');
+  if (info.size > (assetKind(file) === 'clip' ? MAX_REFERENCE_BYTES : MAX_ASSET_BYTES)) throw new Error('The asset exceeds the reference size limit.');
+  return { path, info };
+}
+
+async function mediaNotes(dir: string, digest: string) {
+  await checkLink(join(dir, STATE_DIR));
+  const path = join(dir, STATE_DIR, `media-notes-${digest}.json`);
+  const info = await checkLink(path);
+  if (!info) return { path, notes: undefined };
+  if (!info.isFile() || info.nlink !== 1 || info.size > 100_000) throw new Error('Invalid media notes file.');
+  const notes = JSON.parse(await readFile(path, 'utf8')) as ReferenceVideo['notes'];
+  if (!notes || !Number.isSafeInteger(notes.revision) || typeof notes.observations !== 'string' || notes.observations.length > 16000)
+    throw new Error('Invalid media notes.');
+  return { path, notes };
+}
+
+// Repeated seeks and scans should not decode the entire clip for cuts every time.
+const studied = new Map<string, { stamp: string; digest: string; details: CheckedReference['probed']; cuts: number[] }>();
+
+/** Only study tools see these transient rows. Probe just the requested asset, never the whole library. */
+export async function studyList(dir: string, ffmpeg: () => string, name: string | undefined, assets: Asset[]): Promise<ReferenceList> {
+  const list = await referenceList(dir);
+  for (const asset of assets) {
+    if (!isMedia(asset.path) || assetKind(asset.path) !== asset.kind) continue;
+    list.references.push({ id: asset.path, file: asset.path, name: asset.name, kind: asset.kind, bytes: asset.bytes,
+      seconds: 0, width: 0, height: 0, fps: 0, audio: false, cuts: [], offset: 0 });
+  }
+  const ref = name && findReference(list, name);
+  if (!ref || !isMedia(ref.file)) return list;
+  const { path, info } = await checkedMedia(dir, ref.file);
+  const stamp = `${info.ino}:${info.size}:${info.mtimeMs}:${info.ctimeMs}`;
+  let cached = studied.get(path);
+  if (cached?.stamp !== stamp) {
+    const bin = ref.kind === 'clip' || ref.kind === 'audio' ? ffmpeg() : '';
+    const [checked] = await checkReferenceFiles(bin, [path]);
+    const cuts = ref.kind === 'clip' ? await findCuts(bin, path) : [];
+    cached = { stamp, digest: await fileId(path), details: checked!.probed, cuts };
+    if (studied.size >= 32) studied.delete(studied.keys().next().value!);
+    studied.set(path, cached);
+  }
+  const { notes } = await mediaNotes(dir, cached.digest);
+  Object.assign(ref, cached.details, { cuts: cached.cuts, notes });
+  return list;
+}
+
 /** Recheck the revision inside the serialized list edit, including for two concurrent tool calls. */
 export async function saveReferenceNotes(dir: string, id: string, revision: unknown, observations: unknown) {
   if (typeof observations !== 'string' || !observations.trim() || observations.length > 16000)
     throw new Error('Use 1 to 16000 characters of reference observations.');
+  const update = (notes: ReferenceVideo['notes']) => {
+    if (typeof revision !== 'number' || !Number.isSafeInteger(revision) || (notes?.revision ?? 0) !== revision)
+      throw new Error('Read reference_notes again and merge with the current revision.');
+    return { revision: revision + 1, observations };
+  };
+  if (isMedia(id)) return serial(dir, async () => {
+    const source = await checkedMedia(dir, id);
+    const { path, notes } = await mediaNotes(dir, await fileId(source.path));
+    const next = update(notes);
+    await mkdir(join(dir, STATE_DIR), { recursive: true });
+    const partial = `${path}.${randomUUID()}.partial`;
+    await writeFile(partial, JSON.stringify(next), { flag: 'wx' });
+    await rename(partial, path);
+  });
   await changeReference(dir, id, (_, ref) => {
     if (ref.missing) throw new Error('The reference is missing.');
-    if (typeof revision !== 'number' || !Number.isSafeInteger(revision) || (ref.notes?.revision ?? 0) !== revision)
-      throw new Error('Read reference_notes again and merge with the current revision.');
-    ref.notes = { revision: revision + 1, observations };
+    ref.notes = update(ref.notes);
   });
 }
 
@@ -439,7 +509,7 @@ export const removeReferences = (dir: string, trash: (file: string) => Promise<v
 
 /** An id always wins. Repeated names need an explicit id rather than guessing which file to use. */
 export function findReference(list: ReferenceList, name: string): ReferenceVideo | undefined {
-  const byId = list.references.find(r => r.id === name);
+  const byId = list.references.find(r => r.id === name || (r.file && !isMedia(r.file) && `${STATE_DIR}/references/${r.file}` === name));
   if (byId) return byId;
   const byName = list.references.filter(r => r.name === name);
   if (byName.length > 1) throw new Error('More than one reference has that name. Use its id instead.');

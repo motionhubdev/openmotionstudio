@@ -146,6 +146,18 @@ it('keeps a motion the Studio takes during the turn, and puts back what the agen
   expect(await readFile(join(project, 'motions', '@hub', 'kept', 'MOTION.md'), 'utf8')).toBe('as published');
 });
 
+it('offers a local prompt when an outside agent omits suggest_next', async () => {
+  const window = windowStub();
+  const state = createWorkspace(window as never, vi.fn());
+  workspaces.push(state);
+  await state.open(projectAt(project));
+  mocks.events = [{ type: 'text', text: 'Next step: a storyboard.' }];
+  await state.handlers.get(CHANNELS.sendMessage)!({} as never, 'Plan the film', [], [], 1);
+  const saved = JSON.parse(await readFile(join(project, '.oms', 'agent.json'), 'utf8'));
+  expect(saved.suggestion).toContain('shot list');
+  expect(window.webContents.send).toHaveBeenCalledWith(EVENTS.agent, { type: 'suggestion', text: saved.suggestion });
+});
+
 it('scopes slash instructions to explicit turns on an existing coding thread', async () => {
   vi.spyOn(officialSkills(), 'commands').mockReturnValue([{ ...breakdown, current: breakdown.version }]);
   vi.spyOn(officialSkills(), 'guide').mockImplementation(id => id === breakdown.id ? 'Analyze only' : undefined);

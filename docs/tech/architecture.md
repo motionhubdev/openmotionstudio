@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-24
+> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-25
 
 The components of the Studio and what each owns, the film, the agent and its providers, what is expensive to change, and the order of work.
 
@@ -539,8 +539,9 @@ conversation and the tools, tool calls are executed in `main`, their results app
   to four answers, which ends the turn: the person's answer is their next message; the card is drawn from the call,
   and from the Studio's server that took it, an `asked` event, for an agent whose call does not carry its input); `update_plan` (the turn's plan,
   whole, emitted as a `plan` event with a revision rising from 1, for work of several steps); `suggest_next(text)` (the
-  message the person would likely send next, one line the composer offers, emitted as a `suggestion` event that no
-  conversation keeps, and shown as no step); and each tool of the MCP servers
+  message the person would likely send next, shown as no step). After a successful reply without a question, the host
+  emits the agent's suggestion or selects a local template from the turn. The latest hint lives in `.oms/agent.json`
+  outside chat history and is never sent automatically. The agent can also use each tool of the MCP servers
   the person turned on, as `<id>__<tool>`, allowed, asked on a card or off by the person's choice for each tool, with
   `save_media(url, name)` to fetch a link such a tool answered with into `media/`
   ([MCP servers](mcp-servers.md), [ADR 0032](../adr/0032-the-studio-is-the-only-client-of-the-persons-mcp-servers.md)). A tool's

@@ -20,6 +20,7 @@ import { app } from 'electron';
 import { DOWNLOAD_LABEL, TOOL_LABEL, downloadScope, forSession, mcpScope, siteOf } from './approvals';
 import { log, logFailure } from './log';
 import { studioFetch } from './network';
+import { keepReferenceDownload } from './save-reference-link';
 import { bytesForAgent } from './pictures';
 import { SignInNeeded, signedIn } from './mcp-oauth';
 import { RUNTIME_PAGES, findRuntime, stdioTransport } from './mcp-stdio';
@@ -482,9 +483,13 @@ export const sizeOf = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 102
 export async function saveLink(
   user: Pick<McpUser, 'dir' | 'links' | 'ask' | 'emit'>,
   input: SaveMediaInput,
-  deps: { get?: typeof fetch; ffmpeg?: () => Promise<string> | string; t?: Words } = {},
+  deps: { get?: typeof fetch; ffmpeg?: () => Promise<string> | string; t?: Words; studyOnly?: boolean } = {},
 ): Promise<string[]> {
-  const { url, name, source } = input;
+  const { url, name } = input;
+  const source = input.source || (deps.studyOnly ? url : undefined);
+  if (deps.studyOnly && (!/^https:\/\//i.test(url) || input.from !== undefined || input.seconds !== undefined))
+    throw new Error('For study, give a direct HTTPS link to the whole reference, without from or seconds.');
+  const policy: RequestInit = deps.studyOnly ? { redirect: 'error', credentials: 'omit' } : {};
   const get = deps.get ?? studioFetch;
   const t = deps.t ?? english;
   if (!/^[a-z0-9][a-z0-9-]{0,47}$/.test(name)) throw new Error(`name is the file's name in media/, lower case with digits and hyphens, as hero-shot (got ${name}).`);
@@ -501,13 +506,14 @@ export async function saveLink(
     throw new Error(`url is not a link: ${url}`);
   }
   if (address.protocol !== 'https:') throw new Error('save_media fetches only https links.');
-  if (nearby(address.hostname)) throw new Error('save_media does not fetch from this computer or its own network.');
+  if (address.username || address.password) throw new Error('Use a link without embedded credentials.');
+  if (nearby(address.hostname.replace(/\.$/, ''))) throw new Error('save_media does not fetch from this computer or its own network.');
   const part = input.from !== undefined || input.seconds !== undefined;
   if (part && !(Number(input.from ?? 0) >= 0 && Number(input.seconds) > 0)) throw new Error('from and seconds are seconds from the start of the file, seconds above 0.');
-  if (!user.links.has(url)) {
+  if (deps.studyOnly || !user.links.has(url)) {
     if (!source) throw new Error('A link no MCP server answered with needs source: the page that shows the work, as its post, so the person can see where it is from.');
     if (!user.ask) throw new Error('No turn is running, so the person cannot be asked to let the file be fetched.');
-    const head = await get(url, { method: 'HEAD', signal: AbortSignal.timeout(30_000) }).catch(() => undefined);
+    const head = await get(url, { ...policy, method: 'HEAD', signal: AbortSignal.timeout(30_000) }).catch(() => undefined);
     const length = Number(head?.headers.get('content-length') ?? 0);
     const from = Number(input.from ?? 0);
     const answer = await user.ask({
@@ -519,7 +525,7 @@ export async function saveLink(
         ...(input.author ? [t('By: {0}', { 0: input.author })] : []),
         ...(part ? [t('Keeps {0}–{1} s in media/; the whole file in {2}/', { 0: from, 1: from + Number(input.seconds), 2: ORIGINALS })] : []),
       ].join('\n'),
-      reason: input.title ?? t('A file for the film, from {0}', { 0: source }),
+      reason: input.title ?? (deps.studyOnly ? t('From: {0}', { 0: source }) : t('A file for the film, from {0}', { 0: source })),
       ...forSession(downloadScope(siteOf(address.hostname)), DOWNLOAD_LABEL),
     });
     if (answer === 'deny') return ['The person declined: nothing was fetched. Ask what to use instead, if anything.'];
@@ -529,7 +535,7 @@ export async function saveLink(
   const say = (event: Omit<Extract<AgentEvent, { type: 'progress' }>, 'type'>) => user.emit?.({ type: 'progress', ...event });
   try {
     say({ label, unit: 'bytes', progress: 0 });
-    const response = await get(url, { signal: AbortSignal.timeout(5 * 60_000) });
+    const response = await get(url, { ...policy, signal: AbortSignal.timeout(5 * 60_000) });
     if (!response.ok) throw new Error(`The link answered ${response.status}.`);
     const total = Number(response.headers.get('content-length') ?? 0);
     if (total > LARGEST) throw new Error(`The file is over ${LARGEST / 1024 / 1024} MB.`);
@@ -542,6 +548,10 @@ export async function saveLink(
   async function keep(bytes: Buffer, saying: (message: string) => void): Promise<string[]> {
   const type = mediaTypeOf(bytes);
   if (!type) throw new Error('What the link gave is not a picture (JPEG, PNG, WebP, GIF), clip (MP4, WebM) or sound (MP3, M4A, WAV, Ogg): nothing was saved.');
+  if (deps.studyOnly) {
+    if (!deps.ffmpeg && type.kind !== 'image') throw new Error('No ffmpeg here to inspect this reference.');
+    return keepReferenceDownload(user.dir, `${name}.${type.ext}`, bytes, (await deps.ffmpeg?.()) ?? '');
+  }
   let file: string;
   const changes: string[] = [];
   if (part && type.kind !== 'image') {
@@ -616,4 +626,3 @@ async function received(response: Response, done: (bytes: number) => void): Prom
   done(size);
   return Buffer.concat(chunks);
 }
-

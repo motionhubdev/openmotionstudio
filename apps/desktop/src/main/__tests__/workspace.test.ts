@@ -357,6 +357,46 @@ it('rejects malformed queue input and does not send stale frame references or re
   expect(mocks.turns).toHaveLength(1);
 });
 
+it('keeps an explicit suggestion outside chat, restores it and clears it on failure', async () => {
+  const { state, window } = workspace();
+  await state.open(projectAt(a));
+  await call(state, CHANNELS.saveProvider, { name: 'Local', protocol: 'openai', baseUrl: 'http://localhost:1234/v1', model: 'qa' });
+  const sent = call(state, CHANNELS.sendMessage, 'Sketch a character', [], [], 1);
+  await vi.waitFor(() => expect(mocks.turns).toHaveLength(1));
+  const { context, done } = mocks.turns[0];
+  const suggestion = 'Try a side view';
+  context.tools.suggest(suggestion);
+  context.emit({ type: 'text', text: 'Here is the sketch.' });
+  done({ ok: true });
+  await sent;
+  expect(window.webContents.send).toHaveBeenCalledWith(EVENTS.agent, { type: 'suggestion', text: suggestion });
+  await state.close();
+  const other = workspace().state;
+  await other.open(projectAt(a));
+  const restored = await call(other, CHANNELS.conversation) as { items: unknown[]; suggestion?: string };
+  expect(restored.suggestion).toBe(suggestion);
+  expect(JSON.stringify(restored.items)).not.toContain(suggestion);
+  const again = call(other, CHANNELS.sendMessage, 'Keep going', [], [], 1);
+  await vi.waitFor(() => expect(mocks.turns).toHaveLength(2));
+  mocks.turns[1].context.tools.suggest('Unused');
+  mocks.turns[1].done({ ok: false });
+  await again;
+  expect(await call(other, CHANNELS.conversation)).not.toHaveProperty('suggestion');
+});
+
+it('offers a local next step for an existing conversation until reset', async () => {
+  await mkdir(join(a, '.oms'), { recursive: true });
+  await writeFile(join(a, '.oms', 'agent.json'), JSON.stringify({ kind: 'built-in', items: [
+    { kind: 'user', text: '先做思路设计', marks: [] },
+    { kind: 'assistant', text: '我建议下一步优先做**角色三视图和五张关键视觉设计**。' },
+  ] }));
+  const { state } = workspace();
+  await state.open(projectAt(a));
+  expect(await call(state, CHANNELS.conversation)).toMatchObject({ suggestion: expect.stringMatching(/三视图.*5/) });
+  await call(state, CHANNELS.resetConversation);
+  expect(await call(state, CHANNELS.conversation)).not.toHaveProperty('suggestion');
+});
+
 it.each(['inline', 'asked'])('retains pending approvals and a follow-up question (%s) after the editor disappears', async source => {
   const { state, window } = workspace();
   await state.open(projectAt(a));
@@ -375,12 +415,15 @@ it.each(['inline', 'asked'])('retains pending approvals and a follow-up question
   await expect(Promise.all(requests)).resolves.toEqual(['deny', 'once']);
   expect(state.task()).toMatchObject({ status: 'running', activity: 'Thinking' });
   const ask = { question: 'Colour?', options: [] };
+  context.tools.suggest('Use blue');
   context.emit({ type: 'tool', name: 'ask_person', id: 'q', summary: 'Colour?', ask: source === 'inline' ? ask : undefined });
   if (source === 'asked') context.emit({ type: 'asked', ask });
   context.emit({ type: 'tool-result', id: 'q', ok: true, text: 'Asked.' });
   done({ ok: true });
   await sent;
   expect(state.task()).toMatchObject({ status: 'waiting', activity: 'Needs your answer' });
+  expect(await call(state, CHANNELS.conversation)).not.toHaveProperty('suggestion');
+  expect(window.webContents.send).not.toHaveBeenCalledWith(EVENTS.agent, expect.objectContaining({ type: 'suggestion' }));
   expect(state.canRelease()).toBe(false);
   await expect(call(state, CHANNELS.sendMessage, '', [], [], 1)).rejects.toThrow('Write a message');
   expect(state.task()?.status).toBe('waiting');

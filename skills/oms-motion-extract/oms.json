@@ -2,7 +2,7 @@
   "manifest": 0,
   "kind": "skill",
   "id": "motion-extract",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "name": "Motion Extract",
   "activation": "command",
   "description": "Extract reusable visual, movement and sound rules",

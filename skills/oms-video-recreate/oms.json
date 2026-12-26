@@ -2,7 +2,7 @@
   "manifest": 0,
   "kind": "skill",
   "id": "video-recreate",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "name": "Video Recreate",
   "activation": "command",
   "description": "Rebuild editable visuals and sound with new assets",
