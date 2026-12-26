@@ -398,12 +398,28 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'show_workspace',
-    description: 'Offer an existing result for inspection or invite the person to participate in a Studio workspace. Use only for a meaningful handoff or an explicit request, not routine activity. Studio decides whether to switch. Never navigates, acts, grants approval or waits for a reply. For an answer use ask_person.',
+    description: 'Show what you are changing in the film. Use workspace edit with target for a scene ID, or preview for an exact moment. Highlight a known element before a visible change and replay the changed span after a successful check. Never guess bounds. still already cues its frame. For other workspaces offer only meaningful handoffs or participation. Studio may ignore hints. For an answer use ask_person.',
     input_schema: {
       type: 'object',
       additionalProperties: false,
       properties: {
         workspace: { type: 'string', enum: [...WORKSPACE_NAMES] },
+        preview: {
+          type: 'object', additionalProperties: false, required: ['time'],
+          description: 'For edit only, instead of target, message or participation. Use film seconds.',
+          properties: {
+            time: { type: 'number', minimum: 0 },
+            to: { type: 'number', description: 'Optional replay end, later than time.' },
+            label: { type: 'string', maxLength: 100, description: 'Short description of the change in the person’s language.' },
+            region: {
+              type: 'object', additionalProperties: false, required: ['x', 'y', 'width', 'height'],
+              description: 'Box inside the full film frame, normalized 0–1 from the top left.',
+              properties: {
+                x: { type: 'number' }, y: { type: 'number' }, width: { type: 'number' }, height: { type: 'number' },
+              },
+            },
+          },
+        },
         target: { type: 'string', maxLength: 512, description: 'Optional existing scene ID (edit), media/ path (assets), motion ID (motions), line ID (voice), or project-relative file path (code). No browser or playbook targets.' },
         message: { type: 'string', maxLength: 200, description: 'Short reason in the person’s language. Required for participation: say what they need to do.' },
         participation: { type: 'boolean', description: 'True only when the person needs to act. Defaults to false.' },
@@ -863,13 +879,44 @@ export function askOf(input: unknown): Question {
   return { question: raw.question.trim().slice(0, 300), options: options.slice(0, 4).map((o) => o.trim().slice(0, 120)) };
 }
 
+function previewHint(value: unknown): NonNullable<WorkspaceRequest['preview']> {
+  if (!value || typeof value !== 'object' || Array.isArray(value) ||
+      Object.keys(value).some(key => !['time', 'to', 'region', 'label'].includes(key)))
+    throw new Error('Use time, to, region and label for preview.');
+  const { time, to, region, label } = value as Record<string, unknown>;
+  if (typeof time !== 'number' || !Number.isFinite(time) || time < 0 ||
+      (to !== undefined && (typeof to !== 'number' || !Number.isFinite(to) || to <= time)))
+    throw new Error('Give a nonnegative film time and, for replay, a later end in seconds.');
+  const hint: NonNullable<WorkspaceRequest['preview']> = { time };
+  if (to !== undefined) hint.to = to;
+  if (label !== undefined) {
+    if (typeof label !== 'string' || !label.trim() || label.length > 100) throw new Error('Use a label of 1 to 100 characters.');
+    hint.label = label.replace(/\s+/g, ' ').trim();
+  }
+  if (region !== undefined) {
+    if (!region || typeof region !== 'object' || Array.isArray(region) ||
+        Object.keys(region).some(key => !['x', 'y', 'width', 'height'].includes(key)))
+      throw new Error('Give a region with x, y, width and height.');
+    const { x, y, width, height } = region as NonNullable<typeof hint.region>;
+    if (![x, y, width, height].every(Number.isFinite) || x < 0 || y < 0 || width <= 0 || height <= 0 || x + width > 1 || y + height > 1)
+      throw new Error('Use a positive box inside the normalized 0–1 frame.');
+    hint.region = { x, y, width, height };
+  }
+  return hint;
+}
+
 function workspaceRequest(input: Record<string, unknown>): WorkspaceRequest {
-  if (Object.keys(input).some(key => !['workspace', 'target', 'message', 'participation'].includes(key)))
-    throw new Error('Only workspace, target, message and participation are supported.');
+  if (Object.keys(input).some(key => !['workspace', 'target', 'message', 'participation', 'preview'].includes(key)))
+    throw new Error('Only workspace, target, message, participation and preview are supported.');
   const workspace = WORKSPACE_NAMES.find(name => name === input.workspace);
   if (!workspace) throw new Error(`Choose a workspace: ${WORKSPACE_NAMES.join(', ')}.`);
   const { target, message, participation = false } = input;
   if (typeof participation !== 'boolean') throw new Error('Use true or false for participation.');
+  if (input.preview !== undefined) {
+    if (workspace !== 'edit' || target !== undefined || message !== undefined || participation)
+      throw new Error('Use preview with edit alone.');
+    return { workspace, participation, preview: previewHint(input.preview) };
+  }
   if (message !== undefined && (typeof message !== 'string' || !message.trim() || message.length > 200))
     throw new Error('Give a short message of 1 to 200 characters.');
   if (participation && !message) throw new Error('Explain what the person needs to do in message.');
@@ -1510,6 +1557,7 @@ async function still(ctx: ToolContext, time: unknown): Promise<ToolOutcome> {
     const at = Math.min(time, stage.film.seconds - 1 / stage.film.fps);
     // Sent fitted (ADR 0066); the panel keeps the frame whole.
     const { media_type, data, width } = forAgent(await stage.frame(at));
+    ctx.showWorkspace?.({ workspace: 'edit', participation: false, preview: { time: at } });
     const caption = `The frame at ${at.toFixed(2)} s (${stage.film.width}×${stage.film.height}, shown at ${width} wide).`;
     return {
       ok: true,

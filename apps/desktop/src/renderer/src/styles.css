@@ -2405,6 +2405,15 @@ input[type='radio'] {
   color: var(--on-cobalt);
 }
 
+.pointing .follow-agent[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--on-stage) 12%, transparent);
+  color: var(--on-stage);
+}
+
+.pointing .follow-agent[aria-pressed='true'] svg {
+  color: color-mix(in srgb, var(--cobalt) 50%, white);
+}
+
 .pointing button:disabled {
   opacity: 0.4;
 }
@@ -2416,20 +2425,20 @@ input[type='radio'] {
 }
 
 /* A narrowing stage lets the film's size go, then the tools' names, then the film's length, so its buttons keep their
-   size (the foot needs about 770px with all of them, in either language). */
-@container (max-width: 780px) {
+   size even when references and audio controls are present. */
+@container (max-width: 920px) {
   .stage-bar .spec {
     display: none;
   }
 }
 
-@container (max-width: 660px) {
+@container (max-width: 800px) {
   .pointing button span {
     display: none;
   }
 }
 
-@container (max-width: 540px) {
+@container (max-width: 580px) {
   .stage-bar .timecode span {
     display: none;
   }
@@ -6232,8 +6241,18 @@ kbd {
   font-size: 11px;
 }
 
+.agent-region {
+  position: absolute;
+  pointer-events: none;
+  border: 2px solid var(--cobalt);
+  box-shadow: 0 0 0 1px var(--on-cobalt);
+  border-radius: var(--r-control);
+}
+
 /* While the agent works, the stage says so over its top left. */
 .stage-working {
+  max-width: calc(100% - 20px);
+  pointer-events: none;
   position: absolute;
   top: 10px;
   left: 10px;
@@ -6246,6 +6265,12 @@ kbd {
   background: var(--overlay);
   color: rgb(255 255 255 / 0.85);
   font-size: 11px;
+}
+
+.stage-working span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 /* What the agent's last turn changed, lit for a moment in the outline and the timeline. */

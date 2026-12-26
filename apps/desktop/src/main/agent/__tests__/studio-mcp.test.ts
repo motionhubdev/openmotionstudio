@@ -40,6 +40,9 @@ describe('the Studio tools an outside agent gets', () => {
     expect(showWorkspace).toHaveBeenCalledWith(request);
     expect(await call({ ...request, target: 'https://example.com' })).toMatchObject({ result: { isError: true } });
     expect(showWorkspace).toHaveBeenCalledTimes(1);
+    const preview = { time: 2, to: 4, region: { x: 0.25, y: 0, width: 0.75, height: 1 }, label: 'Replacing logo' };
+    expect(await call({ workspace: 'edit', preview })).toMatchObject({ result: { isError: false } });
+    expect(showWorkspace).toHaveBeenLastCalledWith({ workspace: 'edit', participation: false, preview });
     expect(browser.run).not.toHaveBeenCalled();
   });
 

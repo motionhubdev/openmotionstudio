@@ -843,6 +843,13 @@ export type MarkerKind = 'compacted' | 'recovered' | 'switched' | 'reset';
 export const WORKSPACE_NAMES = ['edit', 'assets', 'motions', 'voice', 'browser', 'code', 'playbook'] as const;
 export interface WorkspaceRequest {
   workspace: (typeof WORKSPACE_NAMES)[number];
+  /** Ephemeral edit hint in film seconds and fractions of the full frame, from top left. */
+  preview?: {
+    time: number;
+    to?: number;
+    region?: { x: number; y: number; width: number; height: number };
+    label?: string;
+  };
   target?: string;
   message?: string;
   participation: boolean;

@@ -16,6 +16,7 @@ import {
   Pause,
   Play,
   Repeat,
+  ScanEye,
   Volume2,
   VolumeX,
   SkipBack,
@@ -30,7 +31,7 @@ import { type DragEvent, type PointerEvent, type ReactNode, type RefObject, useE
 import { carriesAsset, draggedAssetKind, droppedAsset } from './assets-panel';
 import { assetKind } from '../../shared/asset-kinds';
 import './asset-stage.css';
-import { type Asset, type BuildResult, MARK_NOTE, MAX_MARKS, type Mark, type MarkChange, type Reference } from '../../shared/api';
+import { type Asset, type BuildResult, MARK_NOTE, MAX_MARKS, type Mark, type MarkChange, type Reference, type WorkspaceRequest } from '../../shared/api';
 import { type AssetLocation, type Box, type FilmInfo, type FromPreview, type PickedElement, type ToPreview, mediaPath } from '../../shared/preview';
 import { soundPlace } from '../../shared/sound';
 import { type Hovered, sameHovered } from './outline';
@@ -68,6 +69,7 @@ export function silence(): void {
 const NEAR = 0.25;
 
 export interface Player {
+  ready: boolean;
   assetLocations: AssetLocation[];
   frame: RefObject<HTMLIFrameElement | null>;
   film: FilmInfo | null;
@@ -103,6 +105,8 @@ const NOTHING: Picked = { type: 'oms:picked', element: null, box: null, levels: 
 export function usePlayer(build: BuildResult | null): Player {
   const frame = useRef<HTMLIFrameElement>(null);
   const [film, setFilm] = useState<FilmInfo | null>(null);
+  const [readyVersion, setReadyVersion] = useState<number>();
+  const range = useRef(false);
   const [assetLocations, setLocations] = useState<AssetLocation[]>([]);
   const request = useRef(0);
   const [t, setT] = useState(0);
@@ -149,6 +153,7 @@ export function usePlayer(build: BuildResult | null): Player {
         }
         publish();
         setFilm(message.film);
+        setReadyVersion(build?.version);
         setError(null);
         // a rebuilt film opens where the last one was, as loud as it was
         tell({ type: 'oms:seek', t: Math.min(now.current.t, message.film.seconds) });
@@ -156,7 +161,7 @@ export function usePlayer(build: BuildResult | null): Player {
       } else if (message?.type === 'oms:time') {
         const { film: shown, playing: was, loop: looping } = now.current;
         // A film that played to its end starts again when looping.
-        if (looping && was && !message.playing && shown && message.t >= shown.seconds - 1 / shown.fps) {
+        if (looping && !range.current && was && !message.playing && shown && message.t >= shown.seconds - 1 / shown.fps) {
           tell({ type: 'oms:seek', t: 0 });
           tell({ type: 'oms:play' });
         }
@@ -201,6 +206,7 @@ export function usePlayer(build: BuildResult | null): Player {
     tell({ type: 'oms:seek', t: Math.max(0, Math.min(film?.seconds ?? 0, to)) });
   };
   return {
+    ready: !!build?.ok && readyVersion === build.version,
     assetLocations,
     frame,
     film,
@@ -223,6 +229,7 @@ export function usePlayer(build: BuildResult | null): Player {
     tell,
     toggle: () => {
       if (playing) return tell({ type: 'oms:pause' });
+      range.current = false;
       endSolo();
       // A film stopped at its last frame plays again from its start.
       if (film && t >= film.seconds - 1 / film.fps) tell({ type: 'oms:seek', t: 0 });
@@ -232,6 +239,7 @@ export function usePlayer(build: BuildResult | null): Player {
     solo,
     endSolo,
     playRange: (start, end, layer) => {
+      range.current = true;
       setTool(null);
       setSolo(layer ?? null);
       tell({ type: 'oms:solo', layer: layer ?? null });
@@ -452,6 +460,9 @@ const visual = (kind: Asset['kind'] | null | undefined) => kind === 'image' || k
 
 export function Stage({
   player,
+  following,
+  onFollow,
+  preview,
   build,
   marks,
   lit,
@@ -471,6 +482,9 @@ export function Stage({
   disabled = false,
 }: {
   player: Player;
+  following: boolean;
+  onFollow(enabled: boolean): void;
+  preview: WorkspaceRequest['preview'] | null;
   build: BuildResult | null;
   marks: Mark[];
   /** The mark whose row in the composer is in hand, drawn lit at its moment. */
@@ -783,6 +797,11 @@ export function Stage({
             onPointerMove={tool ? move : undefined}
             onPointerUp={tool ? up : undefined}
           >
+            {preview?.region && (
+              <div className="agent-region" style={place({
+                x: preview.region.x, y: preview.region.y, w: preview.region.width, h: preview.region.height,
+              }) ?? undefined} />
+            )}
             {film && selectedLayer && selectionVisible && (
               <div
                 className="selection-box"
@@ -1014,10 +1033,13 @@ export function Stage({
             {tr("Loading {0}", { 0: player.loading.join(', ') })}
           </span>
         )}
-        {working && (
+        {(working || preview) && (
           <span className="stage-working" role="status">
-            <Loader size={13} className="spin" />
-            {tr("The agent is working on the film")}
+            {preview ? <ScanEye size={13} /> : <Loader size={13} className="spin" />}
+            <span>{preview ? preview.label || (preview.to === undefined
+              ? tr("Viewing frame · {0}", { 0: timecode(preview.time) })
+              : tr("Replaying · {0}–{1}", { 0: timecode(preview.time), 1: timecode(preview.to) }))
+              : tr("The agent is working on the film")}</span>
           </span>
         )}
         {!build && <p className="waiting">{tr("Building the film…")}</p>}
@@ -1040,6 +1062,8 @@ export function Stage({
       </div>
       <Controls
         player={player}
+        following={following}
+        onFollow={onFollow}
         tool={tool}
         full={full}
         disabled={disabled}
@@ -1058,6 +1082,8 @@ export function Stage({
  */
 function Controls({
   player,
+  following,
+  onFollow,
   tool,
   full,
   disabled,
@@ -1067,6 +1093,8 @@ function Controls({
   onAsk,
 }: {
   player: Player;
+  following: boolean;
+  onFollow(enabled: boolean): void;
   tool: Tool;
   full: boolean;
   disabled: boolean;
@@ -1165,6 +1193,17 @@ function Controls({
         >
           <SquareDashed size={14} />
           <span><Translated text="Region" /></span>
+        </button>
+        <button
+          type="button"
+          className="follow-agent"
+          aria-pressed={following}
+          aria-label={tr("Follow the agent")}
+          data-tip={tr("Follow the agent in the preview")}
+          onClick={() => onFollow(!following)}
+        >
+          <ScanEye size={14} />
+          <span>{tr("Follow the agent")}</span>
         </button>
         {onReference && (
           <button

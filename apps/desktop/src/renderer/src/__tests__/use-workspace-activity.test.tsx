@@ -14,7 +14,7 @@ let snapshot: typeof browser;
 let voice: (progress: { done: number; of: number }) => void;
 const locate = vi.fn();
 function Probe() {
-  current = useWorkspaces(['edit', 'browser', 'assets', 'voice', 'motions'], locate, false);
+  current = useWorkspaces(['edit', 'browser', 'assets', 'voice', 'motions'], locate);
   return null;
 }
 
@@ -81,12 +81,9 @@ it('does not take the editor away and does not resurrect a dismissed recording o
   expect(current.tabs).toEqual(['edit', 'browser']);
 });
 
-it('only follows when invited, yields to manual navigation and defers targeting until a person opens the request', () => {
-  act(() => current.follow(true));
+it('defers targeting until a person opens the request', () => {
   act(() => browser({ driver: 'agent' }));
-  expect(current.active).toBe('browser');
-  act(() => current.onOpen('edit'));
-  expect(current.following).toBe(false);
+  expect(current.active).toBe('edit');
   const request = { workspace: 'assets', target: 'media/logo.png', participation: true } as const;
   act(() => current.request(request, false));
   expect(current.pending).toBe('assets');
@@ -97,8 +94,7 @@ it('only follows when invited, yields to manual navigation and defers targeting 
   expect(current.pending).toBeNull();
 });
 
-it('keeps typing uninterrupted even when following', () => {
-  act(() => current.follow(true));
+it('keeps typing uninterrupted', () => {
   document.body.appendChild(document.createElement('textarea')).focus();
   act(() => browser({ driver: 'agent' }));
   expect(current.active).toBe('edit');

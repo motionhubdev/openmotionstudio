@@ -1938,7 +1938,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       ffmpeg: ffmpegPath,
       showWorkspace: (request) => {
         // The outside agent's server can outlive the turn. Only the current project's live editor gets this hint.
-        if (open !== state || !talking || talking.signal.aborted || !state.ask) throw new Error('No active editor turn.');
+        if (open !== state || !talking || talking.signal.aborted || !state.ask) {
+          if (request.preview) return; // A completed still remains useful even without a visible player.
+          throw new Error('No active editor turn.');
+        }
         send(EVENTS.agent, { type: 'workspace-request', request } satisfies AgentEvent);
       },
       // Wait until the turn ends: a later question or cancellation takes precedence.

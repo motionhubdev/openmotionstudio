@@ -11,7 +11,7 @@ import { isRateLimit } from '../../shared/rate-limit';
 import { SystemMessage, Translated, usePreferences } from './preferences';
 import { type CSSProperties, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type Ref, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import {
-  ScanEye, Loader, AlertTriangle, ArrowUp, ListEnd, AtSign, AudioLines, Ban, BookOpen, Check, ChevronDown, ShieldQuestion, ChevronLeft, ChevronRight, Clapperboard, Clock,
+  Loader, AlertTriangle, ArrowUp, ListEnd, AtSign, AudioLines, Ban, BookOpen, Check, ChevronDown, ShieldQuestion, ChevronLeft, ChevronRight, Clapperboard, Clock,
   Download, FilePen, FileText, Globe, Image, ListChecks, MessageCircleQuestion, Search, Settings2, ShieldCheck, Sparkles, SquareTerminal, Copy,
   FoldVertical, ListRestart, PanelLeftClose, Plus, RotateCcw, Square, Type, Wrench, X, type LucideIcon,
 } from 'lucide-react';
@@ -85,7 +85,7 @@ import './composer-quotes.css';
 const THOUGHT_KEPT = 1200;
 
 export function apply(items: Row[], event: AgentEvent, before: FilmInfo | null): Row[] {
-  if (event.type === 'workspace-request') return [...items, { kind: 'workspace-request', request: event.request }];
+  if (event.type === 'workspace-request') return event.request.preview ? items : [...items, { kind: 'workspace-request', request: event.request }];
   // The turn rows stay where they are; the transcript's own items take the event as everywhere else.
   if (event.type === 'end')
     return [
@@ -960,8 +960,6 @@ interface Props {
   onAddReference(): void;
   /** Opens the project's assets or the motion library beside the stage. */
   task?: ProjectTask;
-  following: boolean;
-  onFollow(enabled: boolean): void;
   onWorkspaceRequest(request: WorkspaceRequest, manual: boolean): void;
   onOpenPanel(panel: 'assets' | 'motions'): void;
   focusRequest: number;
@@ -1067,8 +1065,6 @@ export function Assistant({
   onPasteFiles,
   onAddReference,
   task: projectTask,
-  following: followingAgent,
-  onFollow,
   onWorkspaceRequest,
   onOpenPanel,
   focusRequest,
@@ -1752,16 +1748,6 @@ export function Assistant({
         </button>
         <h2 className="visually-hidden"><Translated text="Assistant" /></h2>
         {projectTask && <TaskRing task={projectTask} />}
-        <button
-          type="button"
-          className="icon-button"
-          aria-label={tr("Follow the agent")}
-          data-tip={tr("Follow the agent")}
-          aria-pressed={followingAgent}
-          onClick={() => onFollow(!followingAgent)}
-        >
-          <ScanEye size={15} />
-        </button>
         <span className="spacer" />
         {/* The context the conversation fills, where the agent says how much its model holds; a bare count would read as
             the project's tokens beside it. Compress follows it, for an agent that compacts on request. */}

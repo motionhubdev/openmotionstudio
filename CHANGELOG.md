@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-26 — Follow the agent in the video preview
+
+- **What:** Follow the agent starts on beside Pick and Region below the preview, with a subtle tint and a blue icon rather than a solid blue button. The player can show the moment the agent inspects without switching workspaces. Precise positioning depends on a preview event with a target, not a file change alone.
+- **Why:** Let people see what the agent is checking without pulling them away from their work.
+- **Breaking:** None
+- **Upgrade:** Nothing. Open other workspaces from their tabs or the conversation.
+- **Refs:** [Workspace design](docs/design.md#the-workspace), [Assistant panel](docs/tech/assistant-panel.md)
+
 ## 2026-12-26 — Tighten Home navigation spacing
 
 - **What:** Reduced the gaps between Home sidebar items and sections without shrinking the buttons.

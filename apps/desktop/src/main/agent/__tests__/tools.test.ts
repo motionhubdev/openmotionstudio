@@ -53,6 +53,10 @@ describe('show_workspace', () => {
   it('rejects commands, unsafe locations and ambiguous participation requests before dispatch', async () => {
     const showWorkspace = vi.fn();
     for (const input of [
+      { workspace: 'assets', preview: { time: 0 } }, { workspace: 'edit', target: 'intro', preview: { time: 1 } },
+      ...[null, {}, { time: -1 }, { time: Infinity }, { time: 2, to: 2 }, { time: 1, label: ' ' },
+        { time: 0, region: { x: 0.9, y: 0, width: 0.2, height: 1 } }, { time: 0, region: { x: 0, y: 0, width: 1 } },
+      ].map(preview => ({ workspace: 'edit', preview })),
       { workspace: 'shell' }, { workspace: 'browser', action: 'click' }, { workspace: 'playbook', target: 'x' },
       { workspace: 'assets', target: 'film.tsx' }, { workspace: 'code', target: 'file:///private' },
       { workspace: 'code', target: 'parts/../secret' }, { workspace: 'code', target: '.oms/state' },
@@ -228,6 +232,17 @@ describe('runTool', () => {
     await writeFile(join(dir, '.oms', 'session.json'), '');
     await writeFile(join(dir, 'film.tsx'), '');
     expect((await runTool('list_files', {}, ctx)).text).toBe('film.tsx');
+  });
+
+  it('cues the frame actually captured, not a requested time beyond the end', async () => {
+    const showWorkspace = vi.fn();
+    const image = { getSize: () => ({ width: 100, height: 100 }), toPNG: () => Buffer.from('png'), toJPEG: () => Buffer.from('jpg') };
+    const stage = { film: { seconds: 2, fps: 25 }, frame: vi.fn().mockResolvedValue(image), close: vi.fn() };
+    const outcome = await runTool('still', { time: 9 }, { ...ctx, showWorkspace,
+      build: vi.fn().mockResolvedValue({ ok: true, version: 3 }), stage: vi.fn().mockResolvedValue(stage) });
+    expect(outcome.ok).toBe(true);
+    expect(stage.frame).toHaveBeenCalledWith(1.96);
+    expect(showWorkspace).toHaveBeenCalledWith({ workspace: 'edit', participation: false, preview: { time: 1.96 } });
   });
 
   it('reports a film that does not build without photographing it', async () => {

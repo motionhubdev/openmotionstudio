@@ -74,6 +74,7 @@ import { editorShortcut, Fold, Timeline } from './timeline';
 import { reason } from './reason';
 import { WorkspaceNav, WorkspaceTitle, type Workspace } from './workspace-nav';
 import { useWorkspaces } from './use-workspaces';
+import { usePreviewFollow } from './use-preview-follow';
 
 /** A toast: its words, and what it offers beside them: the file it made, and after an export what the film may become. */
 type ToastMessage = { text: string; error: boolean; file?: string; offer?: 'save' | 'form' };
@@ -414,7 +415,7 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
       if (scene) seek(scene.start);
       else setToast({ text: tr('Scene not found: {0}', {0: target}), error: true });
     }
-  }, importing || player.playing || shortcuts || menu || progress !== null, bookLabel);
+  }, bookLabel);
   const closeCentre = () => spaces.onOpen('edit');
   const expanded = spaces.active === 'assets';
   const inBook = spaces.active === 'playbook';
@@ -503,6 +504,7 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
     );
   }, []);
   const [busy, setBusy] = useState(false);
+  const follow = usePreviewFollow(player, wide || importing || shortcuts || menu || progress !== null, busy);
   // The playbook's version moves when a turn carries files back to it: read again at each turn's end.
   const turnRan = useRef(false);
   useEffect(() => {
@@ -1247,9 +1249,10 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
           <section className="sheet assistant" aria-label={t("Assistant")} style={{ display: layout.assistant ? undefined : 'none' }}>
             <Assistant
               task={task ?? undefined}
-              following={spaces.following}
-              onFollow={spaces.follow}
-              onWorkspaceRequest={spaces.request}
+              onWorkspaceRequest={(request, manual) => {
+                if (!manual && request.workspace === 'edit' && (request.preview || request.target)) follow.queue(request);
+                if (!request.preview && (manual || request.workspace !== 'edit' || request.participation)) spaces.request(request, manual);
+              }}
               ref={assistant}
               key={`${project.path}:${historyRevision}:${switches}`}
               active={active}
@@ -1404,6 +1407,9 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
             </Activity>
           )}
           <Stage
+            following={follow.following}
+            onFollow={follow.onFollow}
+            preview={follow.preview}
             hidden={wide}
             player={player}
             build={build}
