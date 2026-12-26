@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-26 — Keep keyboard focus visible beside a hovered button
+
+- **What:** Buttons and list rows keep their full focus ring when the pointer moves to a neighbour. Selected assets also show keyboard focus.
+- **Why:** It should always be clear which control the keyboard will activate.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** [Controls](docs/design.md#controls).
+
 ## 2026-12-26 — Preview changes before restoring a version
 
 - **What:** Version history pairs a dated timeline with before/after playback, the recorded request and file changes. Confirmation lists what restoring the selected side would change. Checks and Export now share one neutral style.

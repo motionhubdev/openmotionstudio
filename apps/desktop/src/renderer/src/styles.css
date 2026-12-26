@@ -163,6 +163,15 @@ label:has(input:is([type='checkbox'], [type='radio']):disabled) {
   outline-offset: 1px;
 }
 
+/* Keep the ring in the target's own paint area, even in clipped rows and joined controls. */
+:where(button, summary, [role='button'], [role='tab'], [role='option'], [role^='menuitem']):focus-visible {
+  outline-offset: -3px;
+}
+.button:is(.primary, .accent):focus-visible,
+.stage-bar button.play:focus-visible {
+  outline-color: currentColor;
+}
+
 .button {
   display: inline-flex;
   align-items: center;
@@ -3706,7 +3715,6 @@ input[type='radio'] {
 
 .lightbox .icon-button:focus-visible {
   outline-color: #fff;
-  outline-offset: -3px;
 }
 
 /* The motion panel. */
@@ -4231,11 +4239,6 @@ kbd {
   gap: 4px;
 }
 
-.side-tabs nav button:focus-visible,
-.outline-row button:focus-visible,
-[role^='menuitem']:focus-visible {
-  outline-offset: -3px;
-}
 .side-tabs nav button {
   padding: 0 9px;
   border: 0;
@@ -11046,9 +11049,9 @@ label[data-invalid]::after {
 }
 .skill-card-actions button { position: relative; }
 .skill-open:focus { outline: none; }
-.skill-grid .home-playbook:has(> .skill-open:focus) {
+.skill-grid .home-playbook:has(> .skill-open:focus-visible) {
   outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
+  outline-offset: -3px;
 }
 .skill-open .playbook-art {
   position: absolute;
