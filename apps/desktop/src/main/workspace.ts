@@ -71,8 +71,8 @@ import { keptEvent, keptItem } from './pictures';
 import type { MessageParam } from '@motionhub/harness';
 import { caller, failure } from './agent/model';
 import { seesPicture, serviceModels, testProvider } from './agent/test-connection';
-import { allowsBuiltinTool, BROWSE_TOOLS, PLAYBOOK_TOOLS, TOOLS, type ToolContext, placeIn } from './agent/tools';
-import { nextPrompt } from './agent/next-prompt';
+import { allowsBuiltinTool, BROWSE_TOOLS, PLAYBOOK_TOOLS, TOOLS, type ToolContext, placeIn, stripSuggestionReminder } from './agent/tools';
+import { completionGuide, usablePrompt } from './agent/next-prompt';
 import { findSandbox } from './agent/shell';
 import type { BuildContext } from 'esbuild';
 import { coverJpeg, exportFrames, keepCover, renderStages, sceneStills, type Stage } from './film/capture';
@@ -112,7 +112,7 @@ import { describeReferences, readReferences } from './agent/references';
 import { filmSpans } from '../shared/spans';
 import { type FileNote, ProjectHistory, changesBetween, inProject, noteFiles, putBack, recordAround } from './history';
 import { NO_TOKENS } from '@motionhub/harness';
-import { type Spent, readUsage, recordUsage, totals } from './usage';
+import { type Spent, type SuggestionStatus, readUsage, recordUsage, totals } from './usage';
 import { count } from './statistics';
 import { randomUUID } from 'node:crypto';
 import { isAbsolute, relative, resolve } from 'node:path';
@@ -192,15 +192,10 @@ interface AgentState {
   kind: AgentKind;
   thread?: string;
   items: ChatItem[];
-  /** Empty when the last turn deliberately left no hint. Never included in model history. */
-  suggestion?: string;
+  /** Only a validated suggest_next call, not an older unverified composer hint. */
+  toolSuggestion?: string;
   /** The skills the person named for this conversation, and what the agent was last given of each (ADR 0065). */
   skills?: NamedSkill[];
-}
-
-function turnSuggestion(items: ChatItem[], offered?: string): string {
-  if (items.some(item => item.kind === 'tool' && (item.ask || item.name === 'ask_person'))) return '';
-  return offered || nextPrompt(items);
 }
 
 const agentFile = (dir: string): string => join(dir, STATE_DIR, 'agent.json');
@@ -731,6 +726,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     officialCommand?: string;
     requestText?: string;
     pendingSuggestion?: string;
+    previousSuggestion?: string;
     /** The export the agent started with export_film: within its turn, which stops it at its end. */
     agentExport?: { controller: AbortController; done: Promise<{ file: string; gpu: boolean } | Error | null> };
     /**
@@ -846,15 +842,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         items: Array.isArray(saved.items) ? saved.items : [],
       };
       const named = namedSkillsOf(saved.skills);
-      if (typeof saved.suggestion === 'string' && saved.suggestion.length <= 200 && !/[\r\n]/.test(saved.suggestion)) {
-        state.agent.suggestion = saved.suggestion;
-      } else if (saved.suggestion === undefined && state.agent.items.at(-1)?.kind === 'assistant') {
-        // An existing project can resume from its last reply without another model call.
-        const items = state.agent.items;
-        const start = items.findLastIndex(item => item.kind === 'user' && !item.steered);
-        if (start >= 0 && !items.slice(start).some(item => item.kind === 'marker' || item.kind === 'notice'))
-          state.agent.suggestion = turnSuggestion(items.slice(start));
-      }
+      if (saved.toolSuggestion) state.agent.toolSuggestion = usablePrompt(saved.toolSuggestion);
       if (named.length) state.agent.skills = named;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
@@ -1568,7 +1556,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   /** Adds a turn's account to the project's usage log. */
   async function logTurn(
     dir: string,
-    turn: { agent: AgentKind; usage: TurnUsage; notice?: { error: boolean }; stopped: boolean; tools: number; checkpoint?: string; costUsd?: number },
+    turn: { agent: AgentKind; usage: TurnUsage; notice?: { error: boolean }; stopped: boolean; tools: number; checkpoint?: string; costUsd?: number; suggestion?: SuggestionStatus },
   ): Promise<void> {
     const outcome = turn.stopped ? 'stopped' : turn.notice?.error ? 'failed' : 'done';
     const { input, cacheRead, cacheWrite, output, reasoning } = turn.usage;
@@ -1579,6 +1567,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       outcome,
       ...turn.usage,
       tools: turn.tools,
+      ...(turn.suggestion ? { suggestion: turn.suggestion } : {}),
       ...(turn.costUsd !== undefined ? { costUsd: turn.costUsd } : {}),
       ...(turn.checkpoint ? { checkpoint: turn.checkpoint } : {}),
     });
@@ -1684,17 +1673,24 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       logFailure('agent.turn-finish', error, { phase: 'title', projectPath: dir, agent: turn.agent });
     }
 
+    let suggestion: SuggestionStatus | undefined;
+    if (turn.kept.items[turn.start]?.kind === 'user') {
+      const question = asked || turn.kept.items.slice(turn.start).some(item => item.kind === 'tool' && (item.ask || item.name === 'ask_person'));
+      if (!outcome.ok || turn.stopped || notice?.error) suggestion = 'skipped';
+      else if (question) suggestion = 'asked';
+      else if (!state.pendingSuggestion) suggestion = 'missed';
+      else {
+        turn.kept.toolSuggestion = usablePrompt(state.pendingSuggestion, state.previousSuggestion, state.requestText);
+        suggestion = turn.kept.toolSuggestion ? 'offered' : 'filtered';
+      }
+    }
     try {
       // Logged before the turn ends, so the panel reads it with the turn.
-      await logTurn(dir, { agent: turn.agent, usage, notice: outcome.notice, stopped: turn.stopped, tools: turn.tools, checkpoint, costUsd: spent.costUsd });
+      await logTurn(dir, { agent: turn.agent, usage, notice: outcome.notice, stopped: turn.stopped, tools: turn.tools, checkpoint, costUsd: spent.costUsd, suggestion });
     } catch (error) {
       failed('usage', "This turn could not be added to the project's usage log.", error);
     }
 
-    if (turn.kept.items[turn.start]?.kind === 'user') {
-      turn.kept.suggestion = outcome.ok && !turn.stopped && !asked && !notice?.error
-        ? turnSuggestion(turn.kept.items.slice(turn.start), state.pendingSuggestion) : '';
-    }
     const end = (): AgentEvent => ({
       type: 'end',
       notice: outcome.notice,
@@ -1708,8 +1704,8 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     } catch (error) {
       failed('conversation', 'This turn could not be saved with the conversation, so it will be missing when the project opens again.', error, { items: turn.kept.items.length });
     }
-    if (turn.kept.suggestion && turn.kept.items[turn.start]?.kind === 'user')
-      turn.emit({ type: 'suggestion', text: turn.kept.suggestion });
+    if (suggestion === 'offered' && turn.kept.toolSuggestion)
+      turn.emit({ type: 'suggestion', text: turn.kept.toolSuggestion });
     turn.emit(end());
 
     return { ok: outcome.ok };
@@ -2083,6 +2079,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         // The agent names files by their whole path; the panel names them in the project.
         event = { ...event, summary: inProject(event.summary, dir) };
       }
+      if (event.type === 'tool-result') event = { ...event, text: stripSuggestionReminder(event.text) };
       // A picture is kept whole as a file of the project's, and named by its address (ADR 0066).
       event = keptEvent(dir, event);
       agent.items = applyEvent(agent.items, event);
@@ -2673,7 +2670,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         await history.restore(checkpoint);
         await historyRestored(state);
         state.lastTurn = undefined;
-        agent.suggestion = '';
+        delete agent.toolSuggestion;
         if (turn.native !== undefined) {
           state.messages = messages.slice(0, turn.native);
           await saveConversation(state.project.path, state.messages);
@@ -3154,7 +3151,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     }
     handle(CHANNELS.conversation, async () => {
       const agent = open ? await agentOf(open) : null;
-      return { items: agent?.items ?? [], running: talking !== null, ...(agent?.suggestion ? { suggestion: agent.suggestion } : {}), skills: (agent?.skills ?? []).map((skill) => skill.name) };
+      return { items: agent?.items ?? [], running: talking !== null, ...(agent?.toolSuggestion ? { suggestion: agent.toolSuggestion } : {}), skills: (agent?.skills ?? []).map((skill) => skill.name) };
     });
     handle(CHANNELS.resetConversation, async () => {
       if (queueEdits) throw new Error('Wait for the current task to finish.');
@@ -3393,7 +3390,9 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           return result;
         };
         if (guide) content.push({ type: 'text', text: guide });
-        agent.suggestion = '';
+        content.push({ type: 'text', text: completionGuide(agent.kind) });
+        state.previousSuggestion = agent.toolSuggestion;
+        delete agent.toolSuggestion;
         if (!provider) return await settle(await outsideTurn(state, agent, history, { content, said }, controller.signal));
         const messages = await conversation(state);
         const native = messages.length;
@@ -3413,14 +3412,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         if (given && !(last?.kind === 'marker' && last.marker === 'switched')) show(recovered('The agent'));
         // What the native session holds of the person's message: with what was handed over, when anything was.
         const sent = withHandoff(content, given);
-        const outcome = await session.turn(
-          sent,
-          (event) => {
-            if (event.type === 'tool') toolCalls++;
-            show(event);
-          },
-          controller.signal,
-        );
+        const outcome = await session.turn(sent, event => {
+          if (event.type === 'tool') toolCalls++;
+          show(event);
+        }, controller.signal);
         const from = messages.findLastIndex((m) => m.content === sent);
         // The message is answered once its turn is finished.
         return await settle(await finishTurn(state, {
@@ -3444,6 +3439,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         delete state.officialCommand;
         delete state.requestText;
         delete state.pendingSuggestion;
+        delete state.previousSuggestion;
         delete state.ask;
         // A turn that failed before its end was recorded leaves no render job running either.
         await state.renders.end();

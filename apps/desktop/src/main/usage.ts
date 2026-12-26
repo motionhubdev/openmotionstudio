@@ -73,11 +73,15 @@ export function claudeResult(event: Record<string, unknown>): Spent {
   };
 }
 
+/** Local composer diagnostics only. No prompt text or tool arguments belong in the usage log. */
+export type SuggestionStatus = 'offered' | 'missed' | 'asked' | 'filtered' | 'skipped';
+
 /** One line of a project's usage log: a turn, when it ended, which agent ran it, how it ended and what it took. */
 export interface UsageLine extends TurnUsage {
   at: string;
   agent: AgentKind;
   outcome: 'done' | 'failed' | 'stopped';
+  suggestion?: SuggestionStatus;
   tools: number;
   /** In dollars, only where the agent reported it (Claude Code). */
   costUsd?: number;

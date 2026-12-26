@@ -465,7 +465,7 @@ not agents or exports. Switching to another application leaves playback alone.
   the stage says the agent is working in a dark pill over its top left. The composer grows with its text up to 180px; Enter
   sends, Shift+Enter breaks the line, ↑ on its first line goes to the text's start and from there back through the
   messages of the conversation the person sent, and ↓ on its last goes to its end and from there forward to what they
-  were writing. After a successful reply without a question, the empty composer shows the agent's `suggest_next` or a local suggestion
+  were writing. After a successful reply without a question, the empty composer shows only a valid `suggest_next` tool suggestion
   in `--muted` with a Tab key at its right. Tab or → takes it in to be read and sent (Escape sets it aside; the latest suggestion
   survives reopening the project until the next turn); + and @ at its start (+ opens, upward, Add reference files, From the assets and From the motion library; external files added through the assistant and pasted screenshots join the reference library, not media/), and at its end its agent as a quiet chip beside the send controls.
   The project's Tokens total precedes a solid context ring (`--accent` from four fifths full). Click for the percentage

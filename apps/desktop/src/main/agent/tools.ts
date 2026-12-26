@@ -140,6 +140,25 @@ export interface ToolOutcome {
   image?: string;
 }
 
+const reminder = 'Before your final reply, call suggest_next once with the next concrete request in the user’s voice. Skip if already offered, after ask_person, or if no useful step remains.';
+
+/** Only short, plain-text milestones. A successful call may still mean a declined download or a running export. */
+export function suggestionReminder(name: string, result: ToolOutcome): string | undefined {
+  if (!result.ok || result.image || typeof result.content !== 'string') return;
+  const value = result.content;
+  // Keep the complete suffix within the shortest outside adapter's 2,000-character result window.
+  if (value.length + reminder.length + 2 > 2000 || !/^\p{L}/u.test(value) || /^(true|false|null)\s*$/.test(value)) return;
+  if (name === 'verify_film' || name === 'draft_skill' || name === 'draft_playbook' ||
+      (name === 'reference_notes' && value === 'Saved reference observations.') ||
+      (name === 'save_media' && value.startsWith('Saved ')) ||
+      (name === 'export_film' && value.startsWith('Exported '))) return reminder;
+}
+
+/** Some MCP clients flatten assistant-only annotations into the tool result they echo to the panel. */
+export function stripSuggestionReminder(text: string): string {
+  return text.endsWith(reminder) ? text.slice(0, -reminder.length).trimEnd() : text;
+}
+
 const MAX_READ = 200_000;
 const MAX_LIST = 500;
 const SKIP = new Set(['node_modules', '.git', STATE_DIR]);
@@ -430,7 +449,7 @@ export const TOOLS: Tool[] = [
   {
     name: 'suggest_next',
     description:
-      "Offers the person the message they would most likely send you next, written as they would write it, in their language: the Studio shows it in their message box and one key sends it there. Call it once, just before your closing reply, from what you discussed and how the turn went (a failed check suggests fixing it). Not after ask_person.",
+      "Final step before your closing reply: call once with the next concrete request the person would type, in their voice and language. Base it on their goal, what actually happened and what remains, including after research or discussion. Name a specific action and deliverable, not a generic question, completed work or a repeat. Never assume approval. Skip after ask_person or when no useful action remains. This offers an editable draft; it never sends a message.",
     input_schema: {
       type: 'object',
       properties: { text: { type: 'string', description: 'One short instruction, as the person would type it.' } },

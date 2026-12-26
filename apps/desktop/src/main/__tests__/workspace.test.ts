@@ -445,6 +445,7 @@ it('keeps an explicit suggestion outside chat, restores it and clears it on fail
   const restored = await call(other, CHANNELS.conversation) as { items: unknown[]; suggestion?: string };
   expect(restored.suggestion).toBe(suggestion);
   expect(JSON.stringify(restored.items)).not.toContain(suggestion);
+  expect(JSON.stringify(restored.items)).not.toContain('turn-completion');
   const again = call(other, CHANNELS.sendMessage, 'Keep going', [], [], 1);
   await vi.waitFor(() => expect(mocks.turns).toHaveLength(2));
   mocks.turns[1].context.tools.suggest('Unused');
@@ -453,15 +454,15 @@ it('keeps an explicit suggestion outside chat, restores it and clears it on fail
   expect(await call(other, CHANNELS.conversation)).not.toHaveProperty('suggestion');
 });
 
-it('offers a local next step for an existing conversation until reset', async () => {
+it('does not resurrect a generic template saved in an existing conversation', async () => {
   await mkdir(join(a, '.oms'), { recursive: true });
-  await writeFile(join(a, '.oms', 'agent.json'), JSON.stringify({ kind: 'built-in', items: [
+  await writeFile(join(a, '.oms', 'agent.json'), JSON.stringify({ kind: 'built-in', suggestion: '下一步你建议做什么？为什么？', items: [
     { kind: 'user', text: '先做思路设计', marks: [] },
     { kind: 'assistant', text: '我建议下一步优先做**角色三视图和五张关键视觉设计**。' },
   ] }));
   const { state } = workspace();
   await state.open(projectAt(a));
-  expect(await call(state, CHANNELS.conversation)).toMatchObject({ suggestion: expect.stringMatching(/三视图.*5/) });
+  expect(await call(state, CHANNELS.conversation)).not.toHaveProperty('suggestion');
   await call(state, CHANNELS.resetConversation);
   expect(await call(state, CHANNELS.conversation)).not.toHaveProperty('suggestion');
 });
@@ -744,7 +745,7 @@ it('gives a built-in turn that goes on with its own session no handoff', async (
   const { state, markers } = await seeded([{ role: 'user', content: 'A film' }, { role: 'assistant', content: [{ type: 'text', text: 'Made.' }] }]);
   const sent = call(state, CHANNELS.sendMessage, 'Make it blue', [], [], 1);
   await vi.waitFor(() => expect(mocks.turns).toHaveLength(1));
-  expect(mocks.turns[0].context.content).toEqual([{ type: 'text', text: 'Make it blue' }]);
+  expect(texts(mocks.turns[0].context.content)).toEqual(['Make it blue']);
   mocks.turns[0].done({ ok: true });
   await sent;
   expect(markers()).toEqual([]);
@@ -758,7 +759,7 @@ it('hands a lost built-in session the film before the message, keeping the perso
   expect(content[0]!.text).toMatch(/^<handoff>\n/);
   expect(content[0]!.text).toContain('# A film');
   expect(content[0]!.text).toContain("## The person's latest request before this message\n\nA film");
-  expect(content.slice(1)).toEqual([{ type: 'text', text: 'Make it blue' }]);
+  expect(texts(content.slice(1))).toEqual(['Make it blue']);
   // A panel drawn again mid-turn (a reload) learns the turn still runs, so its open cards stay to answer.
   expect(((await call(state, CHANNELS.conversation)) as { running: boolean }).running).toBe(true);
   mocks.turns[0].done({ ok: true });
@@ -817,7 +818,10 @@ async function skillLibrary() {
   await writeFile(join(library, 'brand-acme', 'SKILL.md'), '---\nname: brand-acme\ndescription: Acme rules.\n---\n\nUse the orange.\n');
   return library;
 }
-const texts = (content: { type: string; text?: string }[]) => content.filter((c) => c.type === 'text').map((c) => c.text!);
+const texts = (content: { type: string; text?: string }[]) => {
+  expect(content.at(-1)?.text).toContain('call suggest_next exactly once');
+  return content.slice(0, -1).filter(c => c.type === 'text').map(c => c.text!);
+};
 const agentFile = async () => JSON.parse(await (await import('node:fs/promises')).readFile(join(a, '.oms', 'agent.json'), 'utf8'));
 
 it('gives a named skill in the message that names it, not again, and again after a reset', async () => {

@@ -1,6 +1,6 @@
 import ffmpegStatic from 'ffmpeg-static';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BROWSE_TOOLS, type ToolContext } from '../tools';
+import { BROWSE_TOOLS, type ToolContext, stripSuggestionReminder, suggestionReminder } from '../tools';
 import { HANDOVER_MS, KEEPALIVE_MS, STUDIO_TOOLS, type StudioMcp, answer, mcpContent, startStudioMcp } from '../studio-mcp';
 import { claudeApproval } from '../claude';
 import type { ApprovalAnswer } from '../../../shared/api';
@@ -25,6 +25,30 @@ const tools: ToolContext = {
 };
 
 describe('the Studio tools an outside agent gets', () => {
+  it('announces the completion tool and keeps a reminder separate from the visible MCP result', async () => {
+    expect(await answer({ id: 1, method: 'initialize' }, tools, '1')).toMatchObject({ result: { instructions: expect.stringContaining('suggest_next({"text"') } });
+    const server = { ...tools, suggest: vi.fn(), draftSkill: async () => 'Draft ready.' };
+    const response = await answer({ id: 2, method: 'tools/call', params: { name: 'draft_skill' } }, server, '1') as { result: { content: { text: string }[] } };
+    expect(response.result.content).toEqual([
+      { type: 'text', text: 'Draft ready.' },
+      { type: 'text', text: expect.stringContaining('suggest_next'), annotations: { audience: ['assistant'] } },
+    ]);
+    expect(stripSuggestionReminder(response.result.content.map(c => c.text).join('\n'))).toBe('Draft ready.');
+    expect(server.suggest).not.toHaveBeenCalled();
+  });
+
+  it('leaves failed, pending, structured, image and long results alone', () => {
+    const result = { ok: true, content: 'Verified.', text: 'Verified.' };
+    expect(suggestionReminder('verify_film', result)).toContain('suggest_next');
+    expect(suggestionReminder('verify_film', { ...result, ok: false })).toBeUndefined();
+    expect(suggestionReminder('draft_skill', { ...result, content: '{"ok":true}' })).toBeUndefined();
+    expect(suggestionReminder('verify_film', { ...result, image: 'data:image/png;base64,AA' })).toBeUndefined();
+    expect(suggestionReminder('verify_film', { ...result, content: 'x'.repeat(1999) })).toBeUndefined();
+    expect(suggestionReminder('save_media', { ...result, content: 'The person declined.' })).toBeUndefined();
+    expect(suggestionReminder('export_film', { ...result, content: 'Exporting: 50%' })).toBeUndefined();
+    expect(suggestionReminder('ask_person', result)).toBeUndefined();
+  });
+
   it('lists only the Studio’s own tools, with their schemas', async () => {
     const listed = (await answer({ id: 1, method: 'tools/list' }, tools, '1.0.0')) as { result: { tools: { name: string; inputSchema: object }[] } };
     expect(listed.result.tools.map((t) => t.name).sort()).toEqual([...STUDIO_TOOLS].sort());

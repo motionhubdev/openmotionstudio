@@ -13,7 +13,7 @@ import breakdown from '../../../../../skills/oms-video-breakdown/oms.json';
 // here, through the Studio's tools as the real one reaches them.
 const mocks = vi.hoisted(() => ({
   root: '',
-  tools: null as null | { useMotion(id: string): Promise<{ id: string; path: string }>; saveMedia?: unknown; proposeTitle?(titles: unknown, why: string): Promise<string> },
+  tools: null as null | { suggest(text: string): void; useMotion(id: string): Promise<{ id: string; path: string }>; saveMedia?: unknown; proposeTitle?(titles: unknown, why: string): Promise<string> },
   /** What each turn was sent: the person's message as the agent reads it. */
   sent: [] as unknown[],
   turn: async (_dir: string) => {},
@@ -146,16 +146,28 @@ it('keeps a motion the Studio takes during the turn, and puts back what the agen
   expect(await readFile(join(project, 'motions', '@hub', 'kept', 'MOTION.md'), 'utf8')).toBe('as published');
 });
 
-it('offers a local prompt when an outside agent omits suggest_next', async () => {
+it('reminds Codex on every turn, accepting only the tool and logging outcomes without prompt text', async () => {
   const window = windowStub();
   const state = createWorkspace(window as never, vi.fn());
   workspaces.push(state);
   await state.open(projectAt(project));
-  mocks.events = [{ type: 'text', text: 'Next step: a storyboard.' }];
-  await state.handlers.get(CHANNELS.sendMessage)!({} as never, 'Plan the film', [], [], 1);
-  const saved = JSON.parse(await readFile(join(project, '.oms', 'agent.json'), 'utf8'));
-  expect(saved.suggestion).toContain('shot list');
-  expect(window.webContents.send).toHaveBeenCalledWith(EVENTS.agent, { type: 'suggestion', text: saved.suggestion });
+  const send = (text: string) => state.handlers.get(CHANNELS.sendMessage)!({} as never, text, [], [], 1);
+  const panel = () => state.handlers.get(CHANNELS.conversation)!({} as never);
+  mocks.events = [{ type: 'text', text: 'Next step: a storyboard.\n<!--oms-next: Draft a storyboard. -->' }];
+  await send('Plan the film');
+  expect(await panel()).not.toHaveProperty('suggestion');
+  const suggestion = 'Draft the tiger shot list.';
+  mocks.turn = async () => { mocks.tools!.suggest(suggestion); };
+  await send('Keep going');
+  expect(await panel()).toMatchObject({ suggestion });
+  expect(window.webContents.send).toHaveBeenCalledWith(EVENTS.agent, { type: 'suggestion', text: suggestion });
+  await send('Show me more');
+  expect(await panel()).not.toHaveProperty('suggestion');
+  for (const content of mocks.sent) expect((content as { text: string }[]).at(-1)?.text).toContain('mcp__open_motion_studio__suggest_next');
+  expect(JSON.stringify(await panel())).not.toContain('turn-completion');
+  const log = await readFile(join(project, '.oms', 'usage.jsonl'), 'utf8');
+  expect(log.trim().split('\n').slice(-3).map(line => JSON.parse(line).suggestion)).toEqual(['missed', 'offered', 'filtered']);
+  expect(log).not.toContain(suggestion);
 });
 
 it('scopes slash instructions to explicit turns on an existing coding thread', async () => {

@@ -27,6 +27,14 @@ Every key change to OpenMotionStudio, newest first, by date. What counts as key 
 - **Upgrade:** Nothing
 - **Refs:** `assistant.tsx`, `docs/design.md`
 
+## 2026-12-26 — Offer next messages only through suggest_next
+
+- **What:** Remind the current agent to call `suggest_next` at turn completion. Only tool calls supply suggestions. Missing and repeated suggestions leave the composer empty. Local usage logs record suggestion outcomes without text.
+- **Why:** Generic prompts kept asking for a recommendation the agent had already made.
+- **Breaking:** The previous saved hint has no reliable source and is no longer shown. Conversation history stays intact.
+- **Upgrade:** Copy any unsent hint you want to keep before updating.
+- **Refs:** `apps/desktop/src/main/agent/next-prompt.ts`, `docs/tech/architecture.md`.
+
 ## 2026-12-26 — Choose MP4 settings before saving
 
 - **What:** Desktop Export lets you choose resolution, frame rate, quality, H.264 or H.265, sound and subtitles. It estimates the file size and remembers your choices.

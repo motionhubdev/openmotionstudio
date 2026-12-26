@@ -257,6 +257,21 @@ describe('update_plan', () => {
 });
 
 describe('suggest_next', () => {
+  it('nudges only the model once after a milestone, without another call or a panel change', async () => {
+    const { events, messages, call, turn } = setup([
+      reply([use('a', 'draft_skill', {})], 'tool_use'),
+      reply([use('b', 'draft_skill', {})], 'tool_use'),
+      reply([say('Ready.')]),
+    ]);
+    turn.tools.suggest = vi.fn();
+    turn.tools.draftSkill = async () => 'Draft ready.';
+    await runTurn(turn, String);
+    expect(call).toHaveBeenCalledTimes(3);
+    expect(messages[2]!.content).toMatchObject([{ content: expect.stringContaining('call suggest_next once') }]);
+    expect(messages[4]!.content).toMatchObject([{ content: 'Draft ready.' }]);
+    expect(events.filter(e => e.type === 'tool-result')).toMatchObject([{ text: 'Draft ready.' }, { text: 'Draft ready.' }]);
+  });
+
   it('offers the person one line of the agent’s, answers without a step of its own, and refuses an empty one', async () => {
     const { events, messages, turn } = setup([
       reply([use('n1', 'suggest_next', { text: '  Make the title\n bigger ' })], 'tool_use'),

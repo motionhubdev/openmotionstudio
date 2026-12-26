@@ -16,7 +16,7 @@ import {
   runTurn as runShared,
 } from '@motionhub/harness';
 import { type AgentEvent, type Notice, type Question, isDisplayTool, type TurnUsage } from '../../shared/api';
-import { type ToolContext, askOf, runTool } from './tools';
+import { type ToolContext, askOf, runTool, suggestionReminder } from './tools';
 
 export interface Turn extends Pick<SharedTurn, 'messages' | 'call' | 'save' | 'step' | 'signal'> {
   content: NonNullable<SharedTurn['content']>;
@@ -224,6 +224,7 @@ export async function runTurn(
   const started = Date.now();
   // Each plan the agent writes is the turn's next revision, from 1.
   let revision = 0;
+  let reminded = false;
   const tools: ToolContext = { ...turn.tools, plan: (plan) => emit({ type: 'plan', plan: { ...plan, revision: ++revision } }) };
   const { end, tokens, calls } = await runShared({
     messages,
@@ -239,8 +240,11 @@ export async function runTurn(
       if (shown) emit({ type: 'tool', id, name, summary: summary(name, input), command: commandOf(name, input), at: moment(name, input), ask: question(name, input) });
       const outcome = await runTool(name, input, tools);
       if (shown) emit({ type: 'tool-result', id, ok: outcome.ok, text: outcome.text, image: outcome.image });
+      if (name === 'suggest_next' && outcome.ok) reminded = true;
+      const reminder = tools.suggest && !reminded && suggestionReminder(name, outcome);
+      if (reminder) reminded = true;
       // A question ends the turn: the person's answer is their next message.
-      return { ok: outcome.ok, content: outcome.content, ends: outcome.ok && name === 'ask_person' };
+      return { ok: outcome.ok, content: reminder ? `${outcome.content}\n\n${reminder}` : outcome.content, ends: outcome.ok && name === 'ask_person' };
     },
   });
   const notice = noticeOf(end, failure);

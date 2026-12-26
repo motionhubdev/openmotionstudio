@@ -97,6 +97,16 @@ describe("a project's usage log", () => {
     expect((await readUsage(dir)).map((l) => 'outcome' in l && l.outcome)).toEqual(['done', 'stopped']);
   });
 
+  it('keeps only a suggestion status alongside agent and model, without changing legacy usage totals', async () => {
+    const legacy = line({ agent: 'codex', model: 'test-model' });
+    await recordUsage(dir, legacy);
+    const statuses = ['offered', 'missed', 'asked', 'filtered', 'skipped'] as const;
+    for (const suggestion of statuses) await recordUsage(dir, { ...legacy, suggestion });
+    const rows = await readUsage(dir);
+    expect(rows).toEqual([legacy, ...statuses.map(suggestion => ({ ...legacy, suggestion }))]);
+    expect(totals(rows)).toEqual(totals(rows.map(() => legacy)));
+  });
+
   it('adds the turns up, leaving out a line cut short', async () => {
     expect(totals(await readUsage(dir))).toEqual({ turns: 0, seconds: 0, input: 0, cacheRead: 0, cacheWrite: 0, output: 0, reasoning: 0, voicedCharacters: 0, voicedSeconds: 0, transcribedSeconds: 0 });
     await recordUsage(dir, line({}));

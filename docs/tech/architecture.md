@@ -543,7 +543,10 @@ conversation and the tools, tool calls are executed in `main`, their results app
   and from the Studio's server that took it, an `asked` event, for an agent whose call does not carry its input); `update_plan` (the turn's plan,
   whole, emitted as a `plan` event with a revision rising from 1, for work of several steps); `suggest_next(text)` (the
   message the person would likely send next, shown as no step). After a successful reply without a question, the host
-  emits the agent's suggestion or selects a local template from the turn. The latest hint lives in `.oms/agent.json`
+  accepts only an explicit tool suggestion. Each user turn ends with a model-only completion checklist. Selected successful
+  tool results remind the agent before its final reply. Missing or repeated suggestions leave the composer empty. The local
+  `.oms/usage.jsonl` records `offered`, `missed`, `filtered`, `asked` or `skipped`, not suggestion text. The latest
+  accepted `toolSuggestion` lives in `.oms/agent.json`
   outside chat history and is never sent automatically. The agent can also use each tool of the MCP servers
   the person turned on, as `<id>__<tool>`, allowed, asked on a card or off by the person's choice for each tool, with
   `save_media(url, name)` to fetch a link such a tool answered with into `media/`

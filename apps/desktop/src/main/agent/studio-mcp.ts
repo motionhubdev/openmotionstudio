@@ -19,7 +19,7 @@ import { randomUUID } from 'node:crypto';
 import { type IncomingMessage, type ServerResponse, createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { CallToolResult } from '@modelcontextprotocol/client';
-import { BROWSE_TOOLS, TOOLS, type ToolContext, type ToolOutcome, runTool } from './tools';
+import { BROWSE_TOOLS, TOOLS, type ToolContext, type ToolOutcome, runTool, suggestionReminder } from './tools';
 import { GROK_MEDIA } from './grok-media';
 import { RENDER_TOOLS } from '../blender-render';
 import type { McpProgress, McpTool } from '../mcp';
@@ -157,7 +157,7 @@ export async function answer(message: Rpc, tools: ToolContext, version: string, 
         protocolVersion: typeof message.params?.protocolVersion === 'string' ? message.params.protocolVersion : '2025-06-18',
         capabilities: { tools: {} },
         serverInfo: { name: 'open-motion-studio', version },
-        instructions: "The Studio's own tools for this film: check builds and draws it, verify_film is the final gate after the last edit, still shows a frame, the motions come from motionhub, ask_person puts one question to the person, and suggest_next offers them their likely next message at the end of a turn.",
+        instructions: 'Before your final reply, call suggest_next({"text":"…"}) once with the next concrete request in the user’s voice and language, including after research or discussion. Skip after ask_person or if no useful action remains. Studio tools: check builds and draws the film, verify_film is the final gate after the last edit, still shows a frame, motions come from motionhub, and ask_person puts one question to the person.',
       });
     case 'ping':
       return reply({});
@@ -177,7 +177,11 @@ export async function answer(message: Rpc, tools: ToolContext, version: string, 
       if (extra) return reply(await extra);
       if (typeof name !== 'string' || !STUDIO_TOOLS.includes(name))
         return { jsonrpc: '2.0', id: message.id, error: { code: -32602, message: `There is no Studio tool named ${String(name)}.` } };
-      return reply(mcpContent(await runTool(name, args, tools)));
+      const outcome = await runTool(name, args, tools);
+      const result = mcpContent(outcome);
+      const reminder = tools.suggest && suggestionReminder(name, outcome);
+      if (reminder) result.content.push({ type: 'text', text: reminder, annotations: { audience: ['assistant'] } });
+      return reply(result);
     }
     default:
       return { jsonrpc: '2.0', id: message.id, error: { code: -32601, message: `The Studio does not answer ${String(message.method)}.` } };
