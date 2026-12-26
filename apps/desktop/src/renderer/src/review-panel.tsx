@@ -2,8 +2,14 @@ import { AlertCircle, CheckCircle2, Crosshair, Download, RefreshCw, Sparkles, Tr
 import type { FilmReview } from '../../shared/api';
 import { Dialog } from './dialog';
 import { SystemMessage, usePreferences } from './preferences';
-import { timecode } from './preview';
+import { problemLine, timecode } from './preview';
 import './review-dialog.css';
+
+function Finding({ issue }: { issue: FilmReview['issues'][number] }) {
+  if (issue.kind !== 'build') return <SystemMessage text={issue.text} error={issue.severity === 'error'} />;
+  const { what, where } = problemLine(issue.text);
+  return <><SystemMessage text={what} />{where && <div className="mono">{where}</div>}</>;
+}
 
 export function ReviewPanel({
   review, checking, stale, disabled, canAsk, error, onCheck, onSeek, onFix, onExport, onClose,
@@ -58,7 +64,7 @@ export function ReviewPanel({
                   {group.map(issue => (
                     <li key={issue.id}>
                       <div>
-                        <SystemMessage text={issue.text} error={blocking} />
+                        <Finding issue={issue} />
                         {issue.time !== undefined && (
                           <button className="quiet" data-tip={tr('Show in preview')} onClick={() => onSeek(issue.time!)}>
                             <Crosshair size={13} />{timecode(issue.time)}

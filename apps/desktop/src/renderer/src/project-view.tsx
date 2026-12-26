@@ -814,13 +814,15 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
   const blocking = issues.some(issue => issue.severity === 'error');
   const lastErrors = useRef('');
   useEffect(() => {
+    const notice = 'Open Checks to see what is preventing export.';
+    if (inspecting || !blocking) setToast(was => was?.text === notice ? null : was);
     if (!review) return;
     const errors = review.issues.filter(issue => issue.severity === 'error').map(issue => issue.text).join('\n');
     if (errors && errors !== lastErrors.current && !inspecting) {
-      setToast({ text: 'Open Checks to see what is preventing export.', error: true });
+      setToast(was => was ?? { text: notice, error: true });
     }
     lastErrors.current = errors;
-  }, [review, inspecting]);
+  }, [review, inspecting, blocking]);
   function fixIssues(selected: FilmReview['issues']) {
     setDialog(null);
     closeCentre();

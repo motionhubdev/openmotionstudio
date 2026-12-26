@@ -20,6 +20,9 @@ it('fixes only selected or blocking issues and exposes export only for a current
   ));
   const button = (label: string) => Array.from(host.querySelectorAll('button')).find(b => b.textContent === label);
   try {
+    await render([{ ...first, kind: 'build', text: 'X [ERROR] Could not resolve "./missing"\n\n    film.tsx:1:8:' }]);
+    expect(host.textContent).toContain('./missing');
+    expect(host.textContent).toContain('film.tsx:1');
     await render([warning, first, second]);
     expect(button('Export MP4')).toBeUndefined();
     host.querySelector<HTMLButtonElement>('[data-tip="Show in preview"]')!.click();

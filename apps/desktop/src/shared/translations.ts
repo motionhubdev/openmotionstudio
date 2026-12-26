@@ -1,5 +1,11 @@
 // Interface messages only; never translate project content or model identifiers.
 export const zh: Record<string, string> = {
+  "Could not resolve \"{0}\"": "找不到引用的文件或模块「{0}」。请确认文件位置和引用路径。",
+  "{0} is very quiet ({1} LUFS): raise its volume, or it is barely heard.": "「{0}」音量很低（{1} LUFS），建议调高音量。",
+  "{0} peaks at {1} dB, so it is clipped: lower its volume, or use a file mixed with room above it.": "「{0}」峰值达到 {1} 分贝，有失真风险，建议调低音量。",
+  "{0} is black at {1} of the whole clip. Where the film shows those stretches, trim past them.": "「{0}」在 {1} 出现黑屏，请确认是否需要裁剪。",
+  "{0} stands still at {1} of the whole clip. Where the film shows those stretches, trim them, or move the frame over them.": "「{0}」在 {1} 画面静止，请确认是否需要裁剪。",
+  "{0} ({1}×{2}) is drawn at {3}× its size in {4}, so it looks soft. Use a larger file, or draw it smaller.": "「{0}」（{1}×{2}）放大了 {3} 倍，可能模糊。建议缩小显示尺寸或使用更清晰的素材。",
   "<Sound src=\"{0}\">: no such file in the project. A sound's src is a path in the project, as media/music.mp3.": "找不到音频文件「{0}」。请检查素材是否在作品文件夹中，以及引用路径是否正确。",
   "H.264": "H.264",
   "Checks and export": "检查与导出",
