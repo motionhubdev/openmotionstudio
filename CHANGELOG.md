@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-26 — Choose MP4 settings before saving
+
+- **What:** Desktop Export lets you choose resolution, frame rate, quality, H.264 or H.265, sound and subtitles. It estimates the file size and remembers your choices.
+- **Why:** Save a smaller copy to share or a higher-quality copy to keep without editing the film.
+- **Breaking:** None. Agent and command-line exports keep their defaults.
+- **Upgrade:** Nothing.
+- **Refs:** [Check and export](docs/tech/creator-workflow.md#check-and-export).
+
 ## 2026-12-26 — Accept file drops across the player
 
 - **What:** External files dropped outside the film frame or while marking is unavailable attach to chat instead. Valid picture drops still support placement and replacement.

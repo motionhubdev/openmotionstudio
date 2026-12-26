@@ -212,9 +212,26 @@ Checkpoint storage and rationale are in [ADR 0007](../adr/0007-local-checkpoints
 
 ## Check and export
 
+The desktop **Export** dialog shows the MP4's dimensions, frame rate, duration and estimated size. The actual size
+also depends on the picture and how much it moves. The Studio remembers these choices for the next export, without
+editing the film or changing what the agent or `oms render` does by default.
+
+- **Resolution:** keep the original dimensions, set the shorter edge to 720, 1080, 1440 or 2160 pixels, or enter a
+  custom width. The other edge follows the aspect ratio, rounded to the nearest even pixel count. For example, 1080
+  gives a vertical 9:16 film 1080 × 1920 pixels and a square film 1080 × 1080. Both edges must be even and between
+  16 and 8192 pixels, with an area no larger than 8192 × 4320 pixels.
+- **Frame rate:** keep the original rate or choose 24, 25, 30, 50 or 60 fps. This does not speed up or slow down the film.
+- **Quality and encoding:** choose standard, high or ultra quality. Start with high quality and H.264 for broad
+  playback support. H.265 can save space but requires a compatible player.
+- **Sound:** keep the mix, choose a loudness preset for the destination or save a silent MP4. This is independent of
+  muting the preview.
+- **Subtitles:** for timed lines, save a selectable track in the MP4 and a separate `.srt` file, either one alone or
+  neither. If the film already draws captions, only the separate file is optional. No export setting removes text
+  drawn in the picture.
+
 Checks use an immutable numbered JavaScript bundle: the first frame, each scene's midpoint and the last frame are
 sampled. Runtime errors and missing image decoding are reported; out-of-frame declared scene layers are warnings
-because overflow can be intentional. Even whole-pixel dimensions are required for the H.264 output. Once the rest
+because overflow can be intentional. Even whole-pixel dimensions are required for MP4 output. Once the rest
 are drawn, up to three scenes' midpoints (the first, middle and last scene) are drawn again, latest first, and a scene
 whose picture then differs is a warning: its frame does not come from its time alone (a random number, a clock, a CSS
 animation, a canvas never cleared), so an export, which draws frames out of order on several stages, would flicker.
@@ -230,11 +247,11 @@ can review the new version. Cancellation and failed exports leave an existing de
 
 All disk and network operations stay in the main process. The preview scheme refuses project state, Git metadata,
 dependencies and symlinks escaping the permitted root. New modal dialogs use native focus containment and Escape;
-film shortcuts do not run while a dialog is open. Colour meanings stay paper/ink, vermilion for Export, cobalt for
+film shortcuts do not run while a dialog is open. Colour meanings stay paper/ink, vermilion for the final save action, cobalt for
 picture annotations, in both system themes.
 
 ## Drawing frames
 
 OpenMotionStudio draws a film's stills and its export in headless Chrome, the chrome-headless-shell build `oms` pins, which the installer carries ([ADR 0021](../adr/0021-the-studio-draws-stills-and-exports-in-the-headless-chrome-oms-uses.md)); an export draws with several at once, as `oms render` does, and the two give the same frames on the same path. A film's WebGL is drawn on the machine's GPU where that Chrome can draw it there, else in SwiftShader on the CPU; `OMS_RENDER_GPU=0` asks for the CPU and `=1` for the GPU, and the export's notice and `oms render` say which drew it ([ADR 0022](../adr/0022-a-film-is-drawn-on-the-gpu-where-it-can-be.md)). The Studio's own preview is Electron's: to ask it for GPU rasterization, launch a new Studio process with `OMS_RENDER_GPU=1`, which selects ANGLE with D3D11 on Windows, Metal on macOS, or EGL on Linux.
 
-The local `graphics.status` log records the preview's compositing, rasterization, and WebGL status. Where no GPU can draw WebGL (a three.js film), the preview and the stills' Chrome turn on SwiftShader, Chromium's software renderer, which Chromium no longer falls back to by itself (`allowSoftwareWebGL` in `film/stage.ts`, and `film/chrome.ts`). MP4 export encodes the frames with FFmpeg's `libx264`.
+The local `graphics.status` log records the preview's compositing, rasterization, and WebGL status. Where no GPU can draw WebGL (a three.js film), the preview and the stills' Chrome turn on SwiftShader, Chromium's software renderer, which Chromium no longer falls back to by itself (`allowSoftwareWebGL` in `film/stage.ts`, and `film/chrome.ts`). MP4 export uses FFmpeg's `libx264` by default or `libx265` for H.265.

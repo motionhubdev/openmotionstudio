@@ -1,12 +1,12 @@
 # Sound, narration and captions
 
-> **Status:** Plan, slices A, B and C built · **Updated:** 2026-12-20
+> **Status:** Plan, slices A, B and C built · **Updated:** 2026-12-26
 
 How a film gets sound, a spoken narration and captions, in three slices: music and effects that play and export, captions
 drawn from a film's lines, and a narration synthesized line by line whose word times time the captions.
 
-A film exported today is picture only: ffmpeg is given frames and nothing else (`main/film/capture.ts`), Assets take
-images and fonts, and `<Line>` is a scene's script that nothing speaks or shows. The decisions are
+The desktop [MP4 settings](creator-workflow.md#check-and-export) control sound and subtitle delivery separately.
+Muting the export does not change the preview, narration timings or text drawn by the film. The decisions are
 [ADR 0010](../adr/0010-a-films-sound-is-sound-elements-mixed-on-export.md) (sound) and
 [ADR 0011](../adr/0011-narration-is-synthesized-per-line-and-times-the-captions.md) (narration and captions) with
 [ADR 0012](../adr/0012-a-narration-speaks-through-the-persons-own-voice-provider.md) (which voices). The
@@ -38,9 +38,8 @@ Music and effects the person brings, heard in the preview and mixed into the MP4
   ffmpeg, and its waveform's peaks kept in `.oms/peaks/`.
 - **Preview** plays each `<Sound>` on the core's clock through Web Audio: short files as buffers, long ones streamed,
   following seeks, loops and the play range; the stage bar gains mute.
-- **Export** mixes every sound with one ffmpeg filter graph (`atrim`, `adelay`, `volume`, `afade`, then
-  `amix=normalize=0`), holds it under −1 dBTP with `alimiter`, encodes AAC 192 kbit/s and muxes it beside the
-  picture, cut or padded to the film's length. The Remotion export writes each as Remotion's `<Audio>`.
+- **MP4 export** mixes sound in blocks, applies the chosen loudness preset and adds AAC audio to the picture
+  ([ADR 0017](../adr/0017-an-export-is-encoded-in-segments-and-mixed-in-blocks.md)). Muting omits the audio track.
 - **Timeline** gains a Sound row: each sound a band with its waveform and fades, selected into the Inspector for its
   volume and fades.
 - **Agent**: the film skill (`SKILL.md`) teaches `<Sound>`; `check` reports each sound's span and any that runs past the film or names a
@@ -51,15 +50,15 @@ Music and effects the person brings, heard in the preview and mixed into the MP4
 ## Slice B: captions from lines
 
 *Built*, as below (`@motionhub/runtime` 0.7.0). The runtime times the lines and draws the captions, so the preview and
-the export agree. A line that overlaps the one before it, or that is left no time, is an error. Every export carries
-the lines as subtitles, whether or not the picture shows captions.
+the export agree. A line that overlaps the one before it, or that is left no time, is an error.
 
 Captions without any audio: a line's words, shown while it is said.
 
 - A line's time is its `at` and `dur` where the film gives them, else its scene shared evenly among its lines.
 - `<Film captions>` draws the current line with `<Caption>`, burned into the picture.
-- **Export** also writes the lines beside the MP4 as `.srt` and, unless the film draws them as captions (they would
-  show twice), as a soft subtitle track in it (`-c:s mov_text`); the export dialog says which.
+- **MP4 export** defaults to a separate `.srt` and a selectable subtitle track (`-c:s mov_text`). The desktop dialog
+  can omit either or both. When the film draws captions, the track is omitted to avoid showing them twice and the
+  separate file is optional.
 - **Timeline** gains a Lines row, each line a band at its time.
 - **Tests**: line times with and without `at`; the SRT for a film; the export's arguments with captions.
 

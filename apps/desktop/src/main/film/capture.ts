@@ -1,7 +1,7 @@
 // Stills and export: the film's page opened with ?render=1 in headless
 // Chrome (chrome.ts, ADR 0021), moved to each frame's time and photographed. Export pipes the frames
-// to ffmpeg as H.264 (High, level 4.1, BT.709, a key frame every two seconds, the index
-// ahead of the frames), which any phone plays, with the film's sounds mixed beside them
+// to ffmpeg as H.264 or HEVC (BT.709, a key frame every two seconds, the index
+// ahead of the frames), optionally with the film's sounds mixed beside them
 // as AAC (mix.ts). Nothing in the film runs on a clock, so a time always draws the same frame on the same draw path (the
 // GPU or SwiftShader, chrome.ts drawPath, ADR 0022): one export draws on one.
 
@@ -12,6 +12,7 @@ import { mkdir, readFile, readdir, rename, rm, stat, utimes, writeFile } from 'n
 import { join } from 'node:path';
 import type { PhotoStage, Stage } from './stage';
 export type { Stage } from './stage';
+import type { ExportSettings } from '../../shared/export-presets';
 import type { ExportProgress, ExportStep, SceneStills } from '../../shared/api';
 import { COVER, STATE_DIR } from '../project';
 import { buildDir } from './film';
@@ -24,28 +25,17 @@ import { voicePlugin } from '../plugins/registry';
 import { randomUUID } from 'node:crypto';
 import { availableParallelism, freemem } from 'node:os';
 
-const VIDEO = [
-  '-vf',
-  'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p',
-  '-colorspace',
-  'bt709',
-  '-color_primaries',
-  'bt709',
-  '-color_trc',
-  'bt709',
-  '-color_range',
-  'tv',
-  '-c:v',
-  'libx264',
-  '-preset',
-  'medium',
-  '-crf',
-  '20',
-  '-profile:v',
-  'high',
-  '-level:v',
-  '4.1',
-];
+/** Let the encoder signal a level suitable for the output, including 4K and high frame rates. */
+function videoOptions({ width, height, fps }: Pick<ExportSettings, 'width' | 'height' | 'fps'>, settings?: ExportSettings) {
+  const hevc = settings?.codec === 'hevc';
+  const crf = (hevc ? { standard: 28, high: 25, ultra: 21 } : { standard: 23, high: 20, ultra: 16 })[settings?.quality ?? 'high'];
+  return [
+    '-vf', 'scale=' + width + ':' + height + ':out_color_matrix=bt709:out_range=tv,format=yuv420p,setsar=1',
+    '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv',
+    '-c:v', hevc ? 'libx265' : 'libx264', '-preset', 'medium', '-crf', String(crf),
+    '-profile:v', hevc ? 'main' : 'high', '-g', String(Math.round(fps * 2)), '-r', String(fps),
+  ];
+}
 
 /** How many frames each scene is shown by on the timeline, evenly through it. */
 export const SCENE_STILLS = 6;
@@ -177,6 +167,7 @@ export const SEGMENT_FRAMES = 3000;
 
 /** How an export is drawn and kept while it is made. */
 export interface ExportOptions {
+  settings?: ExportSettings;
   /** The folder of the film's bundle, which its imported sounds sit beside. */
   output?: string;
   /** How many stages draw at once: stage c the frames c, c + stages, c + 2 stages… of each segment. */
@@ -202,8 +193,8 @@ export interface ExportOptions {
 export type ExportReport = Omit<ExportProgress, 'kind' | 'seconds' | 'ended' | 'files'>;
 
 /** What a segment's pixels depend on: the build's files, the film's size, rate and length, and the encoder. */
-async function segmentsName(output: string, version: number, film: { width: number; height: number; fps: number }, frames: number): Promise<string> {
-  const hash = createHash('sha256').update(JSON.stringify([VIDEO, SEEK_FORMAT, film.width, film.height, film.fps, frames]));
+async function segmentsName(output: string, version: number, video: string[], frames: number): Promise<string> {
+  const hash = createHash('sha256').update(JSON.stringify([video, SEEK_FORMAT, frames]));
   // film-<n>.js are the builds a watch kept: only this export's counts, under one name.
   const files = (await readdir(output, { withFileTypes: true }))
     .filter((entry) => entry.isFile() && (!/^film-\d+\.js$/.test(entry.name) || entry.name === `film-${version}.js`))
@@ -290,9 +281,9 @@ export async function seekCopies(output: string, version: number, ffmpeg: string
 }
 
 /**
- * Renders build `version` of the film in `dir` to `file` as an MP4 with the `ffmpeg` at that path, its sounds mixed in
- * and its lines as a soft subtitle track unless it draws them as captions, reporting the share done (0 to 1); the lines are written beside it as SubRip
- * too (subtitlesFile). Each is written beside its place and moved there only when the video is whole, so a failed or
+ * Renders build `version` of the film in `dir` to `file` as an MP4 with the `ffmpeg` at that path, reporting the share
+ * done (0 to 1). By default it mixes the sound and writes SubRip beside the film, with a subtitle track too unless
+ * captions are already drawn. Each output moves into place only when the video is whole, so a failed or
  * cancelled export leaves whatever was there untouched.
  *
  * The picture is encoded in segments of SEGMENT_FRAMES frames, each moved into place once it is whole and starting on
@@ -340,7 +331,7 @@ export async function exportFrames(
   signal: AbortSignal,
   open: (version: number) => Promise<PhotoStage>,
   ffmpeg: string,
-  { output = buildDir(dir), stages = 1, resume, loudness = null, segmentFrames = SEGMENT_FRAMES, title, seeks }: ExportOptions = {},
+  { settings, output = buildDir(dir), stages = 1, resume, loudness = null, segmentFrames = SEGMENT_FRAMES, title, seeks }: ExportOptions = {},
 ): Promise<void> {
   // What each step took, and how the drawing goes, told with the share done (shared/api.ts ExportProgress).
   const report: ExportReport = { done: 0, step: 'clips', took: {}, redrawn: 0 };
@@ -369,15 +360,26 @@ export async function exportFrames(
     report.done = made + (1 - made) * (shown = Math.max(shown, share));
     tell();
   };
-  let stage = await open(version);
+  const openStage = async () => {
+    const opened = await open(version);
+    try {
+      if (settings) await opened.setOutput?.(settings);
+      return opened;
+    } catch (error) {
+      await opened.close();
+      throw error;
+    }
+  };
+  let stage = await openStage();
   const others: PhotoStage[] = [];
   // Every stage that drew, replaced ones too, each closed at the end.
   const opened: PhotoStage[] = [stage];
   const partial = `${file}.partial.mp4`;
   const partialSubtitles = `${file}.partial.srt`;
-  const { film } = stage;
-  const frames = Math.round(film.seconds * film.fps);
-  const work = resume ? join(resume, await segmentsName(output, version, film, frames)) : `${file}.partial-segments`;
+  const film = settings ? { ...stage.film, width: settings.width, height: settings.height, fps: settings.fps } : stage.film;
+  const video = videoOptions(film, settings);
+  const frames = Math.max(1, Math.round(film.seconds * film.fps));
+  const work = resume ? join(resume, await segmentsName(output, version, video, frames)) : `${file}.partial-segments`;
   let whole = false;
   try {
     await mkdir(work, { recursive: true });
@@ -403,7 +405,7 @@ export async function exportFrames(
         // Every stage, opened for the first segment drawn; one that fails to open fails the export.
         const wanted = Math.min(stages, e - s) - 1 - others.length;
         if (wanted > 0) {
-          const opening = await Promise.allSettled(Array.from({ length: wanted }, () => open(version)));
+          const opening = await Promise.allSettled(Array.from({ length: wanted }, openStage));
           for (const one of opening) if (one.status === 'fulfilled') others.push(one.value), opened.push(one.value);
           const refused = opening.find((one) => one.status === 'rejected');
           if (refused) throw refused.reason;
@@ -416,7 +418,7 @@ export async function exportFrames(
           const drawing = [stage, ...others].slice(0, Math.max(1, Math.min(stages, e - s)));
           const before = drawnHere;
           try {
-            await drawSegment(drawing, film, s, e, `${name}.partial.mp4`, ffmpeg, signal, (n) => {
+            await drawSegment(drawing, film, video, s, e, `${name}.partial.mp4`, ffmpeg, signal, (n) => {
               drawnHere = before + n;
               drew(done + n);
             });
@@ -435,7 +437,7 @@ export async function exportFrames(
             for (const one of crashed) {
               opened.splice(opened.indexOf(one), 1);
               await Promise.resolve(one.close()).catch(() => {});
-              const fresh = await open(version);
+              const fresh = await openStage();
               opened.push(fresh);
               if (one === stage) stage = fresh;
               else others[others.indexOf(one)] = fresh;
@@ -463,16 +465,15 @@ export async function exportFrames(
     }
     step('sound');
     const seconds = frames / film.fps;
-    const sounds = await soundInputs(dir, ffmpeg, [...film.sounds, ...film.narration.map(spokenSound)], output);
-    const mix = await mixSounds(sounds, seconds, ffmpeg, work, film.narration);
+    const sounds = settings?.muted ? [] : await soundInputs(dir, ffmpeg, [...film.sounds, ...film.narration.map(spokenSound)], output);
+    const mix = settings?.muted ? null : await mixSounds(sounds, seconds, ffmpeg, work, film.narration);
     const finish = mix && loudness !== null ? await loudnessFinish(ffmpeg, mix, seconds, loudness) : mixFinish(seconds);
-    const subtitles = srt(film);
+    const mode = settings?.subtitles ?? (film.captions ? 'srt' : 'both');
+    const subtitles = mode === 'none' ? '' : srt(film);
     if (subtitles) await writeFile(partialSubtitles, subtitles);
-    // A film that draws its lines as captions (<Film captions>) has them in its picture: a subtitle track as well would
-    // show them twice where a player turns it on. Its SubRip file is still written beside it.
-    const track = subtitles && !film.captions;
+    const track = subtitles && (mode === 'both' || mode === 'track');
     const subtitleInput = 1 + (mix ? 1 : 0);
-    const label = aiLabel(await aiSpeechIn(dir, film.narration));
+    const label = settings?.muted ? [] : aiLabel(await aiSpeechIn(dir, film.narration));
     await run(ffmpeg, [
       '-i',
       picture,
@@ -482,6 +483,7 @@ export async function exportFrames(
       '0:v',
       '-c:v',
       'copy',
+      ...(settings?.codec === 'hevc' ? ['-tag:v', 'hvc1'] : []),
       ...(mix ? ['-filter_complex', `[1:a]${finish}[aout]`, '-map', '[aout]', '-c:a', 'aac', '-b:a', '192k'] : []),
       ...(track ? ['-map', `${subtitleInput}:s`, '-c:s', 'mov_text', '-metadata:s:s:0', 'language=und'] : []),
       // The picture's own metadata (a source's label among it) is not carried over: the label is written once, here.
@@ -494,7 +496,7 @@ export async function exportFrames(
       partial,
     ]);
     await rename(partial, file);
-    if (subtitles) await rename(partialSubtitles, subtitlesFile(file));
+    if (subtitles && (mode === 'both' || mode === 'srt')) await rename(partialSubtitles, subtitlesFile(file));
     whole = true;
     report.done = 1;
     step('sound');
@@ -510,13 +512,14 @@ export async function exportFrames(
 }
 
 /**
- * Draws frames [s, e) of the film with `stages` into an H.264 file at `file`: stage c draws frames s + c, s + c + n…,
+ * Draws frames [s, e) of the film with `stages` into a video segment at `file`: stage c draws frames s + c, s + c + n…,
  * and frame i goes to the encoder when frame i - 1 has. The first failure, or a cancel, stops every stage: a cancel at
  * once, without waiting for a frame being drawn, which a stage that stopped answering would never give back.
  */
 async function drawSegment(
   drawing: PhotoStage[],
   film: { fps: number },
+  video: string[],
   s: number,
   e: number,
   file: string,
@@ -526,7 +529,7 @@ async function drawSegment(
 ): Promise<void> {
   const encoder = spawn(
     ffmpeg,
-    ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(film.fps), '-c:v', 'png', '-i', '-', ...VIDEO, '-g', String(film.fps * 2), '-r', String(film.fps), '-frames:v', String(e - s), file],
+    ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(film.fps), '-c:v', 'png', '-i', '-', ...video, '-frames:v', String(e - s), file],
     { stdio: ['pipe', 'ignore', 'pipe'] },
   );
   let stderr = '';

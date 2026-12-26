@@ -303,8 +303,9 @@ One engine, the Studio's own ([ADR 0005](../adr/0005-the-studio-has-one-engine-i
   the same page whole into a sandboxed frame and moves it from its parent with `oms:seek`, [ADR 0018](../adr/0018-a-film-plays-on-the-web-from-a-static-folder.md)) and photographs it
   with the frame Chrome draws when asked (`HeadlessExperimental.beginFrame`), or DevTools' screenshot where it cannot be
   driven so, passing its PNG on as it is, and
-  export pipes the frames to ffmpeg (shipped with the app) as H.264 High at level 4.1, BT.709, a key frame every two
-  seconds, faststart, in segments joined as they are, with the sound mixed in blocks and added after
+  export pipes the frames to ffmpeg (shipped with the app) as H.264 by default or H.265 when selected in the desktop
+  dialog. The output uses BT.709, a key frame every two seconds and faststart, in segments joined as they are,
+  with sound, if enabled, mixed in blocks and added after
   ([ADR 0017](../adr/0017-an-export-is-encoded-in-segments-and-mixed-in-blocks.md)); a narration a voice service or a
   clone said is labelled in the file's metadata at the final mux
   ([ADR 0059](../adr/0059-an-export-with-synthesized-speech-is-labelled-in-its-metadata.md)).
@@ -382,9 +383,9 @@ One engine, the Studio's own ([ADR 0005](../adr/0005-the-studio-has-one-engine-i
   `scripts/test-studio.mjs` the Studio's own export the same way.
 - **Lines and captions**: the runtime times each `<Line>` in its scene (its `at` and `dur`, else an equal share) and
   reports its `start` and `end`; `<Film captions>` makes the runtime draw the line being said as a `<Caption>`, so the
-  preview and the export show it alike. Every export also carries the lines as subtitles (`film/captions.ts`): SubRip
-  written beside the MP4 under its name and, unless the film draws them as captions (which would show them twice), embedded as a soft `mov_text` track. The timeline draws them on a Lines
-  row; `check` gives each line's times.
+  preview and the export show it alike. By default the export writes a SubRip file beside the MP4 and embeds a soft
+  `mov_text` track unless the picture already shows captions. Desktop exports can omit either or both subtitle outputs,
+  not captions drawn by the runtime. The timeline draws the lines on a Lines row; `check` gives each line's times.
 - **Narration** ([ADR 0011](../adr/0011-narration-is-synthesized-per-line-and-times-the-captions.md),
   [ADR 0012](../adr/0012-a-narration-speaks-through-the-persons-own-voice-provider.md)): `<Film voice="provider:name">`
   names the voice; the person sets the providers up in Models (`settings.json` `voices`, keys sealed in `keys.json` as
@@ -418,8 +419,9 @@ Two ways out, both from the top bar's Export: an MP4 (above), and, from the menu
 An MP4 with sound is made for a place (`shared/export-presets.ts`): **As mixed** keeps the mix under -1 dBFS, and
 **Web and social video** (-14 LUFS), **Speech and podcasts** (-16) and **Broadcast** (EBU R128, -23) make its integrated
 loudness that, its true peak under -1 dBTP. ffmpeg's `loudnorm` measures the mix first, then applies one gain to the
-whole film where the peak allows (`mix.ts`, `loudnessFinish`); the picture is the same in each. The dialog keeps the
-preset last chosen, folded under the sound's line (most keep it as mixed); `oms render --preset web` is the same.
+whole film where the peak allows (`mix.ts`, `loudnessFinish`); the picture is the same in each. The desktop dialog remembers
+its [MP4 settings](creator-workflow.md#check-and-export) independently of agent and command-line exports. Muting
+omits the soundtrack; `oms render --preset web` still selects web loudness independently.
 
 The editor checks the film automatically (`review.ts`). Checks and MP4 export share the current technical result.
 If a check is running, export waits for it instead of starting another. If no current result exists, export requires
@@ -433,7 +435,7 @@ with what it took, the segments drawn again after a GPU crash, the file it write
 end the file's size or why it failed. The window shows it in a dialog over everything (`ExportProgressDialog`), which
 only cancels while it runs (a film file saved from the export's menu, `.oms`, shows there too, with its own steps:
 reading the project's files, gzipping them a piece at a time on zlib's thread, which `gzipSync` would hold the main
-process for, and writing the file), with the picture's size, rate and length from the editor's film (the build it draws); the
+process for, and writing the file), with the output size and frame rate and the film's length; the
 same is logged in `main.log` (`film.exported`, `film.export-failed`) for a person who asks why an export was slow.
 
 The agent exports too, when the person asks it to: `export_film` (one of the Studio's tools, for the built-in agent and
@@ -925,9 +927,9 @@ What gates what: 2 gates everything; 3 gates nothing else; 7 needs nothing after
 
 - **Signing**: an Apple Developer ID, whose account it is under, and its cost. Windows is decided: SignPath Foundation
   signs releases for free, in its own name ([code signing](../ops/code-signing.md)).
-- **ffmpeg**: the app ships `ffmpeg-static`'s build for now, which is GPL (it holds x264). Shipping it beside an
-  Apache-2.0 app is aggregation, but owes its licence and an offer of its source; an LGPL build without x264 would need
-  another H.264 encoder (the platform's own, or OpenH264).
+- **ffmpeg**: the app ships `ffmpeg-static`'s build for now, which is GPL. Shipping it beside an Apache-2.0
+  app is aggregation, but owes its licence and an offer of its source; an LGPL build without x264 or x265 would need
+  alternative H.264 and H.265 encoders.
 - **Keys on Linux without a keyring**: kept today with Electron's fixed secret, which Models warns of. Whether to ask the
   person first, or refuse, is still open.
 

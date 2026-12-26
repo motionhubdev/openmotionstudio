@@ -34,7 +34,9 @@ Describe the film, point at what to change on the picture, and export an MP4.
 3. **Point at the picture.** Pick an element or draw a region on a frame, say what should change, and the change lands
    as one edit. Open **Versions** from the project menu to restore source files to before an agent edit.
 4. **Export an MP4.** The Studio checks the film automatically. Open **Checks** beside **Export** to inspect issues
-   or ask the agent for a fix. Export reuses the current check. There is nothing else to install.
+   or ask the agent for a fix. Export reuses the current check. Keep the film's size and frame rate or change them
+   for this MP4. Choose quality, encoding, sound and subtitles, then check the estimated size before saving.
+   The Studio remembers your [export settings](docs/tech/creator-workflow.md#check-and-export) without changing the film.
 
 **More edits in mind?** While the agent works, press **Enter** to queue each request. You can edit or reorder them
 before they run. To correct the current task instead, choose **Add to this turn** where supported, or stop it and send

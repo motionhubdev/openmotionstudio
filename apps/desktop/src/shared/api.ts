@@ -1125,6 +1125,7 @@ export interface ExportProgress {
   /** The file it writes, once chosen, and the sound's preset (shared/export-presets.ts) it is mixed to. */
   file?: string;
   preset?: string;
+  settings?: import('./export-presets').ExportSettings;
   /**
    * How it ended: the file written with its size in bytes (an MP4's with what drew it, a film file's with the
    * dot-folders it left out), or why it failed.
@@ -1804,8 +1805,8 @@ export interface StudioApi {
    * Asks where to save, then exports the film as an MP4: its path and where its frames were drawn (on the GPU or not,
    * and WebGL's name for the renderer, ADR 0022), or null when the person cancels.
    */
-  /** Exports the MP4 with `preset`'s sound (shared/export-presets.ts), `original` unless given. */
-  exportFilm(preset?: string): Promise<{ file: string; gpu: boolean; renderer: string } | null>;
+  /** The desktop dialog chooses MP4 settings; automated exports default to the source. */
+  exportFilm(preferences?: import('./export-presets').ExportPreferences): Promise<{ file: string; gpu: boolean; renderer: string } | null>;
   /**
    * Calls `listener` with the running export's progress (its step, what each step took, the frames drawn and the time
    * left), once more with how it ended unless it was cancelled, and with null once it is over, however it ended: a

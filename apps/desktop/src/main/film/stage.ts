@@ -20,6 +20,8 @@ export interface Stage {
   frame(t: number, box?: Box): Promise<NativeImage>;
   /** The frame at `t` as the PNG DevTools made of it, for an export: not decoded and encoded again. */
   png(t: number): Promise<Buffer>;
+  /** Render at export density without changing the film's layout coordinates. */
+  setOutput?(size: Pick<FilmInfo, 'width' | 'height' | 'fps'>): Promise<void>;
   /** What the frame last drawn shows that its picture does not say (shared/preview.ts, Inspection). */
   inspect(): Promise<Inspection>;
   /** The project's own files the film fetched as it ran, relative to it (chrome.ts). */
@@ -33,13 +35,14 @@ export interface Stage {
  * What a review or an export needs of a stage: the film, its frames as PNGs, and closing it: a headless Chrome's
  * (chrome.ts), in the Studio and in oms alike.
  */
-export type PhotoStage = Pick<Stage, 'film' | 'png' | 'inspect' | 'crashed'> & { close(): void | Promise<void> };
+export type PhotoStage = Pick<Stage, 'film' | 'png' | 'setOutput' | 'inspect' | 'crashed'> & { close(): void | Promise<void> };
 
 /** The Studio's stage: Chrome's (ADR 0021), its frames also decoded, a marked box outlined. */
 export function studioStage(stage: ChromeStage): Stage {
   return {
     film: stage.film,
     png: (t) => stage.png(t),
+    setOutput: stage.setOutput,
     frame: async (t, box) => nativeImage.createFromBuffer(await stage.png(t, box)),
     inspect: () => stage.inspect(),
     served: stage.served,

@@ -4,6 +4,10 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { CHANNELS, EVENTS } from '../../shared/api';
+import { defaultPreferences } from '../../shared/export-presets';
+import * as review from '../film/review';
+import * as capture from '../film/capture';
+import * as chrome from '../film/chrome';
 import { answerNextSave, createWorkspace, renamedExport } from '../workspace';
 import { CodexAdapter } from '../agent/codex';
 import * as harness from '../agent/external';
@@ -20,7 +24,8 @@ import { BLENDER, blenderBinding } from '../blender';
 
 const mocks = vi.hoisted(() => ({ root: '', delayAbort: false, usageFails: false, turns: [] as any[], watchers: [] as any[] }));
 vi.mock('electron', () => ({
-  app: { getPath: () => mocks.root, getVersion: () => '0.0.0', getLocale: () => 'en-US' },
+  powerSaveBlocker: { start: () => 1, stop: vi.fn() },
+  app: { getAppPath: () => mocks.root, getPath: () => mocks.root, getVersion: () => '0.0.0', getLocale: () => 'en-US' },
   safeStorage: { getSelectedStorageBackend: () => 'gnome_libsecret' },
   BrowserWindow: { fromWebContents: () => null },
   shell: { showItemInFolder: vi.fn() },
@@ -536,6 +541,42 @@ it('blocks release through an ordinary title write and updates Home when the det
   expect(releasing.at(-1)).toBe(true);
   expect(state.project()?.title).toBe('New title');
   expect(await readFile(join(a, 'film.md'), 'utf8')).toContain('New title');
+});
+
+it('validates the requested export against the checked film before choosing a path and reports what it renders', async () => {
+  const { state, window } = workspace();
+  await state.open(projectAt(a));
+  const film = { width: 1920, height: 1080, fps: 30, seconds: 5, scenes: [], layers: [], sounds: [], narration: [], speech: {}, voice: null, captions: true };
+  const check = vi.spyOn(review, 'reviewBuild').mockResolvedValue({ film, version: 1, checkedFrames: 1, issues: [] });
+  const draw = vi.spyOn(capture, 'exportFrames').mockImplementation(async (_, _version, file, progress) => {
+    progress(0.5, { done: 0.5, step: 'draw', redrawn: 0, took: {} });
+    await writeFile(file, 'test');
+  });
+  vi.spyOn(chrome, 'studioChrome').mockResolvedValue('test');
+  vi.spyOn(chrome, 'drawPath').mockResolvedValue({ gpu: false, renderer: 'test' });
+  try {
+    await call(state, CHANNELS.reviewFilm);
+    const file = join(b, 'export.mp4');
+    answerNextSave(file);
+    for (const invalid of [null, 'web', { ...defaultPreferences, fps: -1 }, { ...defaultPreferences, codec: 'unknown' }]) {
+      await expect(call(state, CHANNELS.exportFilm, invalid)).rejects.toThrow('Choose valid export settings.');
+    }
+    expect(draw).not.toHaveBeenCalled();
+    const prefs = { ...defaultPreferences, resolution: '720', fps: 60, codec: 'hevc', quality: 'ultra', muted: true, preset: 'web', subtitles: 'srt' };
+    await expect(call(state, CHANNELS.exportFilm, prefs)).resolves.toMatchObject({ file });
+    const settings = { width: 1280, height: 720, fps: 60, codec: 'hevc', quality: 'ultra', muted: true, subtitles: 'srt', preset: 'web' };
+    expect(draw.mock.calls[0]![7]).toMatchObject({ settings, loudness: null });
+    expect(window.webContents.send).toHaveBeenCalledWith(EVENTS.exportProgress, expect.objectContaining({ file, settings, done: 0.5 }));
+    expect(window.webContents.send).toHaveBeenCalledWith(EVENTS.exportProgress, expect.objectContaining({ settings, ended: expect.objectContaining({ file }) }));
+    answerNextSave(join(b, 'original.mp4'));
+    await call(state, CHANNELS.exportFilm);
+    expect(draw.mock.calls[1]![7]).toMatchObject({ settings: { width: 1920, height: 1080, fps: 30, muted: false, codec: 'h264', subtitles: 'srt' } });
+    expect(check).toHaveBeenCalledOnce();
+    check.mockResolvedValue({ film, version: 1, checkedFrames: 1, issues: [{ id: 'sound-missing', kind: 'export', severity: 'error', text: 'Missing sound' }] });
+    await call(state, CHANNELS.reviewFilm, true);
+    await expect(call(state, CHANNELS.exportFilm, prefs)).rejects.toThrow('Missing sound');
+    expect(draw).toHaveBeenCalledTimes(2);
+  } finally { vi.restoreAllMocks(); }
 });
 
 it('keeps archive export and voice work alive without a window through both success and failure', async () => {

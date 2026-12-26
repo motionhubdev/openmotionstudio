@@ -1,6 +1,6 @@
 # Your own voice (technical)
 
-> **Status:** Current · **Updated:** 2026-12-20
+> **Status:** Current · **Updated:** 2026-12-26
 
 How the Studio records, cleans, imports, clones and fills a narration in the person's own voice, keeps My voice, and
 labels AI speech in an export: what reaches the disk and where, the IPC surface, the audio pipeline, the plugins'
@@ -293,7 +293,8 @@ stays on the computer.
 
 ## The export's label
 
-When any clip a line uses was spoken by a voice service or filled by a clone (`aiSpeechIn`: a clip's `by`, else its
+A muted MP4 contains no speech and gets no speech label. With sound enabled, when any clip a line uses was
+spoken by a voice service or filled by a clone (`aiSpeechIn`: a clip's `by`, else its
 `voice`, that is not a recording), the final mux of `film/capture.ts`'s export, and so of `oms render`, adds (`aiLabel`)
 `-movflags +faststart+use_metadata_tags` and:
 

@@ -1,12 +1,17 @@
 import { SystemMessage, usePreferences } from './preferences';
 import { Check, ChevronRight, Circle, Download, FolderOpen, RefreshCw, TriangleAlert, X } from 'lucide-react';
 import { EXPORT_STEPS, type ExportProgress, type ExportStep, type FilmReview } from '../../shared/api';
-import { EXPORT_PRESETS } from '../../shared/export-presets';
+import { defaultPreferences, estimateMB, EXPORT_PRESETS, frameRates, readPreferences, resolutionPresets, resolveExport, type ExportPreferences, type ExportSettings } from '../../shared/export-presets';
 import { useEffect, useRef, useState } from 'react';
 import { Dialog } from './dialog';
 import { Select } from './select';
-/** Where the dialog keeps the preset last exported with. */
-const PRESET_KEY = 'oms.exportPreset';
+const PREFERENCES_KEY = 'oms.exportPreferences';
+function lastExport() {
+  const stored = localStorage.getItem(PREFERENCES_KEY);
+  if (!stored) return readPreferences({ ...defaultPreferences, preset: localStorage.getItem('oms.exportPreset') ?? 'original' });
+  try { return readPreferences(JSON.parse(stored)); }
+  catch { return defaultPreferences; }
+}
 
 export function ExportDialog({
   review,
@@ -21,82 +26,88 @@ export function ExportDialog({
   checkError: string;
   onReview(): void;
   onClose(): void;
-  /** Exports with the preset chosen, which the dialog remembers for the next export. */
-  onExport(preset: string): void;
+  onExport(preferences: ExportPreferences): void;
 }) {
   const { t: tr } = usePreferences();
-  const [preset, setPreset] = useState(() => {
-    const kept = localStorage.getItem(PRESET_KEY);
-    return EXPORT_PRESETS.some((p) => p.id === kept) ? kept! : 'original';
-  });
+  const [preferences, setPreferences] = useState(lastExport);
+  const patch = (values: Partial<ExportPreferences>) => setPreferences(prev => ({ ...prev, ...values }));
+  const film = review?.film;
+  const audio = !!film && (film.sounds.length > 0 || film.narration.length > 0);
+  const lines = film?.scenes.some(scene => scene.lines.length > 0);
   const pending = checking || (!review && !checkError);
-  const blocked = !!checkError || review?.issues.some((issue) => issue.severity === 'error');
-  const warnings = review?.issues.filter((issue) => issue.severity === 'warning').length ?? 0;
-  const chosen = EXPORT_PRESETS.find((p) => p.id === preset) ?? EXPORT_PRESETS[0]!;
-  // What the MP4's sound track holds: the export mixes the voiced lines with the <Sound>s (film/capture.ts).
-  const sounds = review?.film?.sounds.length ?? 0;
-  const narrated = !!review?.film?.narration.length;
-  const kind = sounds === 1 ? 'sound' : 'sounds';
-  // Until the check has read the film, its sound is not known: say so rather than "picture only".
-  const audio = !review?.film
-    ? null
-    : narrated
-    ? sounds
-      ? tr("AAC sound: the narration and {0} {1} mixed", {0: sounds, 1: kind})
-      : tr("AAC sound: the narration")
-    : sounds
-      ? tr("AAC sound, {0} {1} mixed", {0: sounds, 1: kind})
-      : tr("picture only");
+  const blocked = !!checkError || review?.issues.some(issue => issue.severity === 'error');
+  const warnings = review?.issues.filter(issue => issue.severity === 'warning').length ?? 0;
+  let output: ExportSettings | undefined;
+  let error = '';
+  if (film) {
+    try { output = resolveExport(film, preferences); }
+    catch (e) { error = e instanceof Error ? e.message : String(e); }
+  }
+  const size = output && film ? estimateMB(output, film.seconds, audio) : 0;
+  const codec = preferences.codec === 'hevc' ? tr('H.265') : tr('H.264');
+  const soundtrack = audio ? preferences.muted ? tr('Muted') : tr('AAC audio') : tr('picture only');
+  function submit() {
+    if (!output || blocked || pending) return;
+    localStorage.setItem(PREFERENCES_KEY, JSON.stringify(preferences));
+    onExport(preferences);
+  }
+  function choice<K extends keyof ExportPreferences>(key: K, label: string, options: [ExportPreferences[K], string][], value = preferences[key]) {
+    return (
+      <div className="export-field" data-setting={key}>
+        <span>{label}</span>
+        <Select aria-label={label} value={String(value)} options={options.map(([id, label]) => ({ value: String(id), label }))}
+          onValueChange={id => {
+            const selected = options.find(([option]) => String(option) === id);
+            if (!selected) return;
+            if (key === 'resolution' && error) patch({ customWidth: defaultPreferences.customWidth });
+            patch({ [key]: selected[0] });
+          }} />
+      </div>
+    );
+  }
   return (
-    <Dialog label={tr("Export your film")} onClose={onClose} dismissible>
+    <Dialog label={tr('Export your film')} onClose={onClose} dismissible>
       <div className="panel-head">
-        <h2>{tr("Export your film")}</h2>
-        <button className="icon-button" aria-label={tr("Close export")} onClick={onClose}>
-          <X size={16} />
-        </button>
+        <h2>{tr('Export your film')}</h2>
+        <button className="icon-button" aria-label={tr('Close export')} onClick={onClose}><X size={16} /></button>
       </div>
       <div className="export-spec">
-        <Download size={20} />
-        <div>
-          <strong>{tr("MP4 video")}</strong>
-          <p>
-            {tr('H.264')}{audio && ' · '}{audio}{' '}
-            {tr("· original film size")}
-          </p>
-          {review?.film && review.film.scenes.some((scene) => scene.lines.length > 0) && (
-            <p>
-              {review.film.captions
-                ? tr("Captions in the picture, and the lines in an .srt file beside it")
-                : tr("The lines as subtitles: a track in the video and an .srt file beside it")}
-            </p>
-          )}
-          {review?.film && (sounds > 0 || narrated) && (
-            // The sound's loudness for where the film plays: most keep it as mixed, so it waits folded.
-            <details className="export-preset">
-              <summary>
-                <ChevronRight size={12} />
-                {tr("Sound loudness: {0}", {0: tr(chosen.name)})}
-              </summary>
-              <div>
-                <span>{tr("Made for")}</span>
-                <Select
-                  aria-label={tr("Made for")}
-                  value={preset}
-                  options={EXPORT_PRESETS.map((p) => ({ value: p.id, label: p.loudness === null ? tr(p.name) : `${tr(p.name)} · ${p.loudness} LUFS` }))}
-                  onValueChange={(value) => {
-                    setPreset(value);
-                    localStorage.setItem(PRESET_KEY, value);
-                  }}
-                />
-              </div>
-            </details>
-          )}
-          {review?.film && (
-            <span className="mono">
-              {review.film.width} × {review.film.height} · {review.film.fps} {tr('fps')} · {review.film.seconds.toFixed(1)} {tr("s")}
-            </span>
-          )}
+        <div className="export-summary" aria-live="polite">
+          <div>
+            <strong>{tr('MP4 video')}</strong>
+            <span>{codec}{film && ` · ${soundtrack}`}</span>
+          </div>
+          {output && film && <div>
+            <span>{output.width} × {output.height} · {output.fps} {tr('fps')} · {film.seconds.toFixed(1)} {tr('s')}</span>
+            <span>{tr('About {0}', {0: size >= 1000 ? tr('{0} GB', {0: (size / 1000).toFixed(2)}) : tr('{0} MB', {0: Math.max(size, 0.1).toFixed(1)})})}</span>
+          </div>}
         </div>
+        {film && <>
+          <div className="export-fields">
+            {choice('resolution', tr('Resolution'), [
+              ['original', tr('Original')], ...resolutionPresets.map((r): [typeof r, string] => [r, r === '2160' ? '4K · 2160p' : r === '1440' ? '2K · 1440p' : `${r}p`]), ['custom', tr('Custom')],
+            ])}
+            {choice('fps', tr('Frame rate'), [[0, tr('Original')], ...frameRates.map((f): [number, string] => [f, `${f} ${tr('fps')}`])])}
+            {choice('quality', tr('Video quality'), [['standard', tr('Standard')], ['high', tr('High')], ['ultra', tr('Ultra')]])}
+          </div>
+          {preferences.resolution === 'custom' && <label className="export-width">
+            {tr('Width in pixels')}
+            <input type="number" min={16} max={8192} step={2} value={preferences.customWidth || ''}
+              onChange={e => patch({ customWidth: Number(e.target.value) })} aria-invalid={!!error} />
+            <span>{output ? tr('Height: {0} px', {0: output.height}) : '—'}</span>
+          </label>}
+          {error && <p className="callout" role="alert"><SystemMessage text={error} error /></p>}
+          <details className="export-more-settings">
+            <summary><ChevronRight size={14} />{tr('More settings')}</summary>
+            {choice('codec', tr('Video codec'), [['h264', tr('H.264')], ['hevc', tr('H.265')]])}
+            {audio && choice('muted', tr('Audio'), [[false, tr('Include audio')], [true, tr('Muted')]])}
+            {audio && !preferences.muted && choice('preset', tr('Loudness'), EXPORT_PRESETS.map(p => [p.id, p.loudness === null ? tr(p.name) : `${tr(p.name)} · ${p.loudness} LUFS`]))}
+            {lines && choice('subtitles', tr('Subtitles'), film.captions
+              ? [['srt', tr('SRT file only')], ['none', tr('None')]]
+              : [['both', tr('Subtitle track and SRT file')], ['track', tr('Subtitle track only')], ['srt', tr('SRT file only')], ['none', tr('None')]], output?.subtitles)}
+            {film.captions && <p className="note">{tr('Captions drawn in the picture stay visible.')}</p>}
+          </details>
+        </>}
       </div>
       {pending ? (
         <p className="note working" role="status">
@@ -125,7 +136,7 @@ export function ExportDialog({
         {!pending && blocked ? (
           <button className="button primary" onClick={onReview}>{tr('View checks')}</button>
         ) : (
-          <button className="button accent" disabled={pending} onClick={() => onExport(preset)}>
+          <button className="button accent" disabled={pending || !output} onClick={submit}>
             <Download size={14} />
             {tr('Choose where to save')}
           </button>
@@ -134,9 +145,6 @@ export function ExportDialog({
     </Dialog>
   );
 }
-
-/** What an MP4 export writes, a format's name, never translated. */
-const MP4_FORMAT = 'H.264 MP4';
 
 /** Each step of an export as the dialog names it. */
 const STEP_NAMES: Record<ExportStep, string> = {
@@ -187,7 +195,8 @@ export function ExportProgressDialog({
     const whole = Math.max(0, Math.round(seconds));
     return whole < 60 ? tr('{0} s', { 0: whole }) : tr('{0} min {1} s', { 0: Math.floor(whole / 60), 1: whole % 60 });
   };
-  const sound = EXPORT_PRESETS.find((preset) => preset.id === progress.preset);
+  const picture = progress.settings ?? film;
+  const sound = !progress.settings?.muted && EXPORT_PRESETS.find((preset) => preset.id === progress.preset);
   /** A file's size as the dialog says it. */
   const megabytes = (bytes: number) =>
     bytes >= 1024 ** 3 ? tr('{0} GB', { 0: (bytes / 1024 ** 3).toFixed(2) }) : tr('{0} MB', { 0: (bytes / 1024 ** 2).toFixed(1) });
@@ -240,11 +249,11 @@ export function ExportProgressDialog({
             <dd>{tr('{0} files · {1}', { 0: files.of, 1: megabytes(files.ofBytes) })}</dd>
           </>
         )}
-        {mp4 && film && (
+        {mp4 && film && picture && (
           <>
             <dt>{tr('Picture')}</dt>
             <dd>
-              {[`${film.width} × ${film.height}`, `${film.fps} ${tr('fps')}`, clock(film.seconds), MP4_FORMAT].join(' · ')}
+              {[`${picture.width} × ${picture.height}`, `${picture.fps} ${tr('fps')}`, clock(film.seconds), progress.settings?.codec === 'hevc' ? 'H.265 MP4' : 'H.264 MP4'].join(' · ')}
             </dd>
           </>
         )}
