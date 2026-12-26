@@ -1172,20 +1172,23 @@ input[type='radio'] {
   align-items: stretch;
 }
 
-.export > .film-check {
-  border-radius: var(--r-button) 0 0 var(--r-button);
-  border-right: 0;
+.export > .button {
+  box-shadow: none;
+  background: transparent;
+  font-weight: 500;
+  padding-inline: 12px;
 }
+.export > .film-check { border-radius: var(--r-button) 0 0 var(--r-button); }
+.export > .film-export { border-radius: 0; border-inline: 0; }
+.export > .button[aria-expanded='true'] { background: var(--s2); }
 .export > .film-check[data-state='error'] :is(svg, strong) { color: var(--bad); }
 .export > .film-check[data-state='warning'] :is(svg, strong) { color: color-mix(in srgb, var(--changed) 68%, var(--text)); }
-.export > .button.accent:not(.export-more) { border-radius: 0; }
 @media (max-width: 1080px) {
   .export .film-check span { position: absolute; clip-path: inset(50%); }
 }
 
 .export > .export-more {
   padding: 0 8px;
-  border-left-color: color-mix(in srgb, var(--on-accent) 35%, var(--accent));
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
 }

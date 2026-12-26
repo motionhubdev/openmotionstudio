@@ -1,6 +1,6 @@
 # Design
 
-> **Status:** Current · **Updated:** 2026-12-24
+> **Status:** Current · **Updated:** 2026-12-26
 
 The Studio's visual system: its identity, colour, type, shape, icons, the workspace's layout, and the rules components follow.
 
@@ -109,7 +109,7 @@ A top bar over a grid of panels (`project-view.tsx`):
 
 - **Top bar**: Home brings Home forward without closing the editor. Beside it are the project's name (hover for its
   path, double-click to rename) and menu. The assistant's header carries the task ring. On the right are keyboard
-  shortcuts (?) and a grouped pair: Checks with the issue count, then the vermilion Export button.
+  shortcuts (?) and a neutral group with equal emphasis for Checks and Export. Only the issue count and icon signal problems.
   The chevron offers Remotion project export. Checks and Export open separate dialogs without resizing the workspace. While an export runs, a dialog over the whole window, which nothing but Cancel closes, says on the ground
   where it saves, the picture (size, rate, length), the sound's preset and, once written, the file's size; it lists its steps (done
   with a green tick and what it took, the running one on the ground with its frames, waiting ones faint), a vermilion
@@ -591,8 +591,9 @@ message that named or dropped a skill says so in a muted line under it. A sent m
 spans and fit/zoom controls. A panel hides from its head and comes back from its rail, and F enters or leaves focus mode. On compact windows the project tools start folded, can be reopened explicitly,
 and return to their saved visibility on a wider window.
 
-History uses a vertical stack of request labels, timestamps and changed paths. Restore is an ink action, followed by
-a native modal explaining its scope and inverse checkpoint. Checks distinguish blockers from structural warnings;
+Version history opens a wide dialog. Its dated timeline selects a change, with the request, affected paths and
+Before/After playback beside it. Restore follows the displayed side; its confirmation lists the net changes and
+explains what happens to the conversation. Checks distinguish blockers from structural warnings;
 no passing sample is labelled as proof of complete visual correctness. Export's native modal shows the real film
 specification, its sound (the sounds mixed, or picture only), its subtitles (captions in the picture where the film
 draws them; the lines as a track and an .srt beside it) and check outcome before the vermilion save action.

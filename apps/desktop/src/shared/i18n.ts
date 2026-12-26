@@ -26,6 +26,8 @@ export function translate(text: string, chinese: boolean, values?: MessageValues
 
 // Only application-generated messages use these patterns. User/model prose never enters this path.
 const systemTemplates = [
+  "{0} changed outside the agent. Keep a copy of your edits before restoring.",
+  "History's copy of {0} is missing or damaged. Project files have not been changed.",
   "Could not resolve \"{0}\"",
   "{0} is very quiet ({1} LUFS): raise its volume, or it is barely heard.",
   "{0} peaks at {1} dB, so it is clipped: lower its volume, or use a file mixed with room above it.",

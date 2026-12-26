@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-26 — Preview changes before restoring a version
+
+- **What:** Version history pairs a dated timeline with before/after playback, the recorded request and file changes. Confirmation lists what restoring the selected side would change. Checks and Export now share one neutral style.
+- **Why:** Compare the work and see what would be undone without changing the open film.
+- **Breaking:** None. History uses the same checkpoints and current media.
+- **Upgrade:** Nothing.
+- **Refs:** [Return to earlier source](docs/tech/creator-workflow.md#return-to-earlier-source).
+
 ## 2026-12-25 — Check films automatically and reuse the result for export
 
 - **What:** Checks and Export sit together in the top bar and open separate dialogs. Inspect technical issues or ask the agent to fix them. MP4 export uses the current check instead of repeating it. Open Version history from the project menu. Creative review is optional in the playbook's Checklist chapter.

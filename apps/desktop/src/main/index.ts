@@ -383,7 +383,7 @@ async function editorFor(project: Project, brief: Editor['brief'] = null): Promi
   entry = { project, view, workspace, host: null, ready: Promise.resolve(), openedAt: Date.now(), brief };
   editors.set(key, entry); surfaces.set(view.webContents.id, workspace);
   secure(view.webContents);
-  servePreview(view.webContents.session, workspace.previewSource, workspace.exampleSource);
+  servePreview(view.webContents.session, workspace.previewSource, workspace.exampleSource, workspace.historySource);
   guardPermissions(view.webContents.session, devServer());
   entry.ready = (async () => {
     await workspace.open(project);

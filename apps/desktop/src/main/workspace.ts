@@ -77,7 +77,7 @@ import type { BuildContext } from 'esbuild';
 import { coverJpeg, exportFrames, keepCover, renderStages, sceneStills, type Stage } from './film/capture';
 import { describePath, drawPath, openChromeStage, studioChrome } from './film/chrome';
 import { studioStage } from './film/stage';
-import { studioScripts } from './film/preview';
+import { type HistoricalSource, studioScripts } from './film/preview';
 import ffmpegStatic from 'ffmpeg-static';
 import { filePeaks, soundPeaks } from './film/mix';
 import { voiceFilm, type VoiceRequest } from './narration';
@@ -100,7 +100,7 @@ import { reviewBuild } from './film/review';
 import { TechnicalCheck } from './film/technical';
 import { contentRevision, currentVerification, isLive3d, readVerified, verifyFilm } from './film/verify';
 import { agentSkills, checkSkillDestination, checkSkillName, givenAt, skillFileOf, installSkill, listSkills, namedSkillsOf, openSkill, previewAgentSkill, previewSkill, previewSkillAddress, readChips, readSkillAddress, saveSkill, skillTurn, uninstallSkill, type NamedSkill } from './skills';
-import { FILM, FILM_MD, type PlaybookForAgent, buildDir, buildFilmOnce, filmSkill, handoff, playbookNotice, playbookSection, titleNotice, replyLanguage, skillWithProject, startFilm, watchFilm } from './film/film';
+import { FILM, FILM_MD, type PlaybookForAgent, buildDir, buildFilmOnce, hasFilm, filmSkill, handoff, playbookNotice, playbookSection, titleNotice, replyLanguage, skillWithProject, startFilm, watchFilm } from './film/film';
 import { seriesInventory } from './film/series';
 import { INPUTS, chapterOf, chaptersSince } from './playbook-md';
 import { type ExportedSpeech, exportedSpeech, writeRemotionProject } from './film/remotion-export';
@@ -600,10 +600,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   }
 
   /** Makes `title` the open project's, as the Studio shows it: its window, its view and Home's tasks. */
-  async function retitle(state: NonNullable<typeof open>, title: string | undefined): Promise<void> {
-    if (state.project.title === title) return;
+  async function retitle(state: NonNullable<typeof open>, title: string | undefined, film = state.project.film): Promise<void> {
+    if (state.project.title === title && state.project.film === film) return;
     const { title: _, ...rest } = state.project;
-    state.project = title ? { ...rest, title } : rest;
+    state.project = { ...rest, film, ...(title ? { title } : {}) };
     if (open !== state) return;
     host.setTitle(`${projectTitle(state.project)} — OpenMotionStudio`);
     send(EVENTS.project, state.project);
@@ -1009,6 +1009,16 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   let example: { dir: string; output: string; key: number; folder?: string } | null = null;
   let examples = 0;
   let exampleRoot: Promise<string> | null = null;
+  let historical: HistoricalSource | null = null;
+  let historyKey = 0;
+  const discardHistory = (output: string) => rm(output, { recursive: true, force: true, maxRetries: 5 });
+  async function closeHistoryPreview() {
+    const key = ++historyKey;
+    const previous = historical;
+    historical = null;
+    if (previous) await discardHistory(previous.output);
+    return key;
+  }
   /** The films in the library made from playbook `folder`, the most recently opened first. */
   const filmsFrom = async (folder: string) =>
     (await projectLibrary(libraryFile())).filter((p) => !p.missing && p.origin?.folder === folder).sort((a, b) => b.lastOpened - a.lastOpened);
@@ -1088,7 +1098,39 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     open?.check.clear();
     const watcher = open?.watcher;
     open = null;
-    await Promise.all([watcher?.dispose(), rendering]);
+    await Promise.all([watcher?.dispose(), rendering, closeHistoryPreview()]);
+  }
+
+  async function watchOpenFilm(state: NonNullable<typeof open>) {
+    const { project } = state;
+    const watcher = await watchFilm(project.path, (result, inputs) => {
+      if (open !== state) return;
+      state.check.clear();
+      state.build = result;
+      state.inputs = inputs;
+      log(result.ok ? 'film.built' : 'film.build-failed', { projectPath: project.path, version: result.version, errors: result.errors });
+      if (result.ok) void tellBuild(state);
+      else send(EVENTS.build, result);
+    });
+    if (host.isDestroyed() || open !== state) {
+      await watcher.dispose();
+      throw new Error('The window was closed.');
+    }
+    state.watcher = watcher;
+  }
+
+  async function historyRestored(state: NonNullable<typeof open>) {
+    await closeHistoryPreview();
+    const film = hasFilm(state.project.path);
+    if (!film) {
+      await state.watcher?.dispose();
+      state.watcher = null;
+      state.check.clear();
+      state.build = null;
+      state.inputs = [];
+    } else if (state.watcher) await state.watcher.rebuild();
+    else await watchOpenFilm(state);
+    await retitle(state, await readTitle(state.project.path), film);
   }
 
   /** Makes `project` the open one: remembers it and, for a film, starts bundling it. */
@@ -1128,22 +1170,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         queueError = 'The saved message queue is invalid.';
       }
       host.setTitle(`${projectTitle(project)} — OpenMotionStudio`);
-      if (project.film) {
-        const watcher = await watchFilm(project.path, (result, inputs) => {
-          if (open !== state) return;
-          state.check.clear();
-          state.build = result;
-          state.inputs = inputs;
-          log(result.ok ? 'film.built' : 'film.build-failed', { projectPath: project.path, version: result.version, errors: result.errors });
-          if (result.ok) void tellBuild(state);
-          else send(EVENTS.build, result);
-        });
-        if (host.isDestroyed() || open !== state) {
-          await watcher.dispose();
-          throw new Error('The window was closed.');
-        }
-        state.watcher = watcher;
-      }
+      if (project.film) await watchOpenFilm(state);
       return project;
     } catch (error) {
       if (reserved) await closeOpen();
@@ -2548,6 +2575,25 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     handle(CHANNELS.undoRule, (_event, folder: unknown, rule: unknown) => undoPlaybookRule(folder, rule));
 
 
+    handle(CHANNELS.closeHistoryPreview, async () => { await closeHistoryPreview(); });
+    handle(CHANNELS.previewHistory, async (_event, id: unknown) => {
+      const state = requireOpen();
+      if (typeof id !== 'string') throw new Error('Choose a checkpoint.');
+      const key = await closeHistoryPreview();
+      const dir = await realpath(state.project.path);
+      const { files, changes } = await new ProjectHistory(dir).preview(id);
+      // Before a film's creation there is a real, restorable version but no video to play.
+      if (key !== historyKey || (files.has(FILM) ? files.get(FILM) === null : !hasFilm(dir))) return { key, build: null, changes };
+      const output = await mkdtemp(join(tmpdir(), 'oms-history-'));
+      try {
+        const assets = new Map<string, string>();
+        const build = await buildFilmOnce(dir, output, { files, assets });
+        if (key === historyKey && build.ok) historical = { key, dir, output, files, assets };
+        return { key, build, changes };
+      } finally {
+        if (historical?.key !== key) await discardHistory(output);
+      }
+    });
     handle(CHANNELS.history, () => new ProjectHistory(requireOpen().project.path).list());
     handle(CHANNELS.undoTurn, async (_event, checkpoint: unknown) => {
       const state = requireOpen();
@@ -2564,7 +2610,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       working = controller;
       try {
         await history.restore(checkpoint);
-        await state.watcher?.rebuild();
+        await historyRestored(state);
         state.lastTurn = undefined;
         if (turn.native !== undefined) {
           state.messages = messages.slice(0, turn.native);
@@ -2597,7 +2643,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       working = controller;
       try {
         await new ProjectHistory(state.project.path).restore(id);
-        await state.watcher?.rebuild();
+        await historyRestored(state);
         state.messages = [];
         state.lastTurn = undefined;
         await saveConversation(state.project.path, []);
@@ -3514,6 +3560,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     close: closeOpen,
     previewSource,
     exampleSource: () => example,
+    historySource: () => historical,
     project: () => open?.project ?? null,
     exportSnapshot: (): ExportSnapshot | null => open && exported
       ? { dir: open.project.path, exported, exportedFilm: open.exportedFilm } : null,

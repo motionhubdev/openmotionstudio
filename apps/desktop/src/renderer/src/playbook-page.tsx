@@ -40,39 +40,43 @@ const SUGGESTED = /^Suggested rule:.*$/im;
  * scheme (ADR 0004), initially paused, with play, its sound, a seek and the time. Its cover stands in while it builds, and where
  * it does not build or draw, with why.
  */
-export function ExampleStage({ example, problem, cover, onTime, onFilm }: {
-  example: PlaybookExample | null;
+export function ExampleStage({ example, problem, cover, onTime, onFilm, source = 'example' }: {
+  source?: 'example' | 'history' | 'film';
+  example: Pick<PlaybookExample, 'build' | 'key'> | null;
   problem: string;
   cover?: string;
   onTime?(t: number): void;
   onFilm?(film: ReturnType<typeof usePlayer>['film']): void;
 }) {
   const { t } = usePreferences();
+  const title = source === 'example' ? t('Playbook example') : t('Version preview');
+  const host = source === 'film' ? 'film' : source + '-' + example?.key;
   const build = example ? { ...example.build, version: example.key } : null;
   const player = usePlayer(build);
   const { film, playing, muted } = player;
   useEffect(() => onTime?.(player.t), [player.t, onTime]);
   useEffect(() => onFilm?.(film), [film, onFilm]);
   const failed = problem || (example && !example.build.ok ? example.build.errors[0] ?? t('The example did not build.') : '') || player.error || '';
+  const unavailable = !film || !!failed || !example;
   const seconds = film?.seconds ?? 0;
   return (
-    <div className="stage playbook-stage" role="group" aria-label={t('Playbook example')}>
+    <div className="stage playbook-stage" role="group" aria-label={title}>
       <div className="playbook-picture" style={{ aspectRatio: film ? `${film.width} / ${film.height}` : '16 / 9' }}>
         {cover && (!film || failed) && <img src={cover} alt="" />}
         {example?.build.ok && (
           <iframe
-            key={example.key}
+            key={host}
             ref={player.frame}
-            title={t('Playbook example')}
+            title={title}
             sandbox="allow-scripts"
-            src={`oms-preview://example-${example.key}/?v=${example.build.version}`}
+            src={`oms-preview://${host}/?v=${example.build.version}`}
             style={failed ? { visibility: 'hidden' } : undefined}
           />
         )}
-        {film && !failed && (
+        {!unavailable && (
           <button type="button" className="example-toggle" aria-label={t(playing ? 'Pause' : 'Play')} onClick={player.toggle} />
         )}
-        {!example && !problem && <span className="playbook-building note">{t('Building the example…')}</span>}
+        {!example && !problem && <span className="playbook-building note">{source === 'example' ? t('Building the example…') : t('Preparing preview…')}</span>}
         {failed && (
           <p className="playbook-example-problem" role="status">
             <SystemMessage text={failed.split('\n')[0]!} error />
@@ -80,13 +84,13 @@ export function ExampleStage({ example, problem, cover, onTime, onFilm }: {
         )}
       </div>
       <div className="stage-bar">
-        <button type="button" className="play" disabled={!film} aria-label={t(playing ? 'Pause' : 'Play')} onClick={player.toggle}>
+        <button type="button" className="play" disabled={unavailable} aria-label={t(playing ? 'Pause' : 'Play')} onClick={player.toggle}>
           {playing ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" />}
         </button>
         <button
           type="button"
           className="icon-button"
-          disabled={!film}
+          disabled={unavailable}
           aria-pressed={muted}
           aria-label={t(muted ? 'Sound off' : 'Sound on')}
           data-tip={t(muted ? 'Turn the sound on' : 'Turn the sound off')}
@@ -98,7 +102,7 @@ export function ExampleStage({ example, problem, cover, onTime, onFilm }: {
           type="range"
           className="stage-seek"
           aria-label={t('Seek the film')}
-          disabled={!film}
+          disabled={unavailable}
           min={0}
           max={seconds}
           step={0.01}
@@ -112,7 +116,7 @@ export function ExampleStage({ example, problem, cover, onTime, onFilm }: {
         <span className="timecode mono">
           {timecode(player.t)} <span>/ {timecode(seconds)}</span>
         </span>
-        <FullscreenButton disabled={!film || !!failed} />
+        <FullscreenButton disabled={unavailable} />
       </div>
     </div>
   );

@@ -14,7 +14,7 @@ import type { BuildContext, BuildOptions, Message, Plugin } from 'esbuild';
 import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';
 import { copyFile, lstat, open, readFile, realpath, stat, writeFile } from 'node:fs/promises';
-import { basename, dirname, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { type BuildResult, type ChatItem, type PlaybookNeed, openQuestion } from '../../shared/api';
 import { motionFaces } from '../motions';
 import { assetKind } from '../../shared/asset-kinds';
@@ -425,12 +425,52 @@ function filmOptions(dir: string, output: string, plugins: Plugin[] = []): Build
   };
 }
 
+/** History overlays only changed paths. Media URLs stay on the isolated preview host, not in a second bundle. */
+interface HistoryOverlay {
+  files: ReadonlyMap<string, Buffer | null>;
+  assets: Map<string, string>;
+}
+function historicalFiles(dir: string, { files, assets }: HistoryOverlay): Plugin {
+  return {
+    name: 'historical-files',
+    setup(build) {
+      // A module that no longer exists on disk cannot reach onLoad through esbuild's normal resolver.
+      build.onResolve({ filter: /^film\.tsx$/ }, args => args.kind === 'entry-point' && files.has(FILM) ? { path: join(dir, FILM) } : undefined);
+      build.onResolve({ filter: /^\./ }, args => {
+        const path = resolve(args.resolveDir, args.path);
+        const extensions = ['.tsx', '.ts', '.jsx', '.js', '.css', '.json'];
+        for (const candidate of [path, ...extensions.map(ext => path + ext), ...extensions.map(ext => join(path, 'index' + ext))]) {
+          const value = files.get(relative(dir, candidate));
+          if (value) return { path: candidate };
+          if (value === undefined && existsSync(candidate) && candidate !== path) return;
+        }
+      });
+      build.onLoad({ filter: /.*/ }, ({ path }) => {
+        const name = relative(dir, path);
+        if (name.startsWith('..' + sep) || isAbsolute(name)) {
+          if (path.startsWith(join(threeModules, 'three') + sep)) return;
+          throw new Error('A history preview can only import files in the project.');
+        }
+        const bytes = files.get(name);
+        if (bytes === null) throw new Error(`Could not resolve "${name}"`);
+        if (Object.hasOwn(ASSET_LOADERS, extname(name).toLowerCase())) {
+          // The sound player resolves imported tracks from build/ and encodes their path itself.
+          const url = 'build/asset-' + assets.size + extname(name).toLowerCase();
+          assets.set('/' + url, '/project/' + name.split(sep).map(encodeURIComponent).join('/'));
+          return { contents: `export default ${JSON.stringify(url)};`, loader: 'js' };
+        }
+        return bytes ? { contents: bytes, loader: 'default', resolveDir: dirname(path) } : undefined;
+      });
+    },
+  };
+}
+
 /** A CLI invocation builds in its own directory so an open Studio keeps its current bundle. */
-export async function buildFilmOnce(dir: string, output: string): Promise<BuildResult> {
+export async function buildFilmOnce(dir: string, output: string, overlay?: HistoryOverlay): Promise<BuildResult> {
   let built: BuildResult | undefined;
   const failed = (error: unknown): BuildResult => ({ ok: false, version: 1, errors: [error instanceof Error ? error.message : String(error)] });
   try {
-    await build(filmOptions(dir, output, [reporter((result) => { built = result; }, dir, output)]));
+    await build(filmOptions(dir, output, [...(overlay ? [historicalFiles(dir, overlay)] : []), reporter((result) => { built = result; }, dir, output)]));
   } catch (error) {
     // esbuild rejects a failed build after the reporter heard its formatted errors; anything else failed before it.
     return built ?? failed(error);

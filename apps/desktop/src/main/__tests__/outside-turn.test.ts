@@ -335,7 +335,7 @@ it("says a title the agent wrote in film.md in the conversation, and the person'
   expect(await readFile(join(project, 'film.md'), 'utf8')).toBe('# Café opening\n\n- For: the shop\n');
   expect(window.setTitle).toHaveBeenLastCalledWith('Café opening — OpenMotionStudio');
   // The person's own change is in History, as any other change of theirs to take back.
-  expect((await new ProjectHistory(project).list())[0]).toMatchObject({ label: 'film.md: # Café opening', files: ['film.md'] });
+  expect((await new ProjectHistory(project).list())[0]).toMatchObject({ label: 'film.md: # Café opening', files: [{ path: 'film.md', kind: 'modified' }] });
   await expect(state.handlers.get(CHANNELS.setTitle)!({} as never, 'one\ntwo')).rejects.toThrow('A title is one line.');
   await rm(join(project, 'film.md'));
 });

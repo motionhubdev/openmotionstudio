@@ -1,6 +1,6 @@
 # The creator's workflow
 
-> **Status:** Current · **Updated:** 2026-12-24
+> **Status:** Current · **Updated:** 2026-12-26
 
 How a creator explores a film, points at a change, checks the result and returns to earlier source.
 
@@ -182,8 +182,11 @@ computer, not in the exported film.
 ## Return to earlier source
 
 History records the original and resulting bytes of files written by `write_file` and `edit_file`, grouped by agent
-turn. A list entry shows the request and paths changed. Restore returns to before that turn, including later agent
-source changes, and starts a fresh conversation. Restoration itself creates an inverse checkpoint.
+turn. Choose Version history in the project menu to browse the request labels and files added, edited or removed.
+Before shows the state a rollback of this turn would produce; After rolls back only newer changes. For the latest
+turn the second view is the current film. The preview uses the available media and libraries, not archived copies.
+Select Restore this version to inspect the net file changes. Confirming restores the displayed state and starts a
+fresh conversation. Restoration itself creates an inverse checkpoint.
 
 History does not snapshot the entire folder, installed Motion libraries or imported media. A file over 2 MiB is media,
 not source: an outside agent's change to one is not recorded, and no restoration touches it. Unrelated files are never

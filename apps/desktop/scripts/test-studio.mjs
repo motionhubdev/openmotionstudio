@@ -320,7 +320,7 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   assert(!await has(editor,'dialog[open] .checklist-item'),'export has no creative checklist');
   await shot(editor,'technical-export');
   await click(editor,'dialog[open] .panel-head button');
-  await click(editor,'.export .accent:not(.export-more)');
+  await click(editor,'.export .film-export');
   await until(()=>visible('dialog[open] .export-spec'),'direct export');
   await click(editor,'dialog[open] .panel-head button');
   pass('project history, technical checks and export dialogs');
