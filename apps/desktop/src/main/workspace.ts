@@ -95,7 +95,7 @@ import { REFERENCE_FILE_EXTENSIONS, pasteReference, addReferences, referenceFile
 import { openProjectFile, projectFiles, projectFileToShow, readProjectFile } from './files';
 import { type EarlierFilm, builtinFolder, carriedPlaybook, peekPlaybook, decidePlaybookLesson, editFilmRule, filmChecklist, revertPlaybook, setPlaybookExample, sharing, writeChecklist, earlierFilms, exampleSource, filesStamp, filmPlaybook, readPlaybookFile, startFromFilm, writePlaybookChapter, writePlaybookCover, OMP_EXTENSION, OMP_MOST, builtinPlaybooks, installPlaybook, listPlaybooks, packPlaybook, projectPlaybook, replacedByUpdate, savePlaybook, draftFor, formChanges, takeForm, playbookLibrary, playbookSource, playbookTexts, tooNew, updateFromBuiltin, coverFromFilm, playbookStatus, playbookWriters, undoPlaybookRule } from './playbooks';
 import { catalogListing, downloadPlaybook, knownCatalog, playbookCatalog } from './playbook-catalog';
-import { exportPreset } from '../shared/export-presets';
+import { defaultPreferences, exportPreset, resolveExport } from '../shared/export-presets';
 import { reviewBuild } from './film/review';
 import { TechnicalCheck } from './film/technical';
 import { contentRevision, currentVerification, isLive3d, readVerified, verifyFilm } from './film/verify';
@@ -502,12 +502,12 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
   }
 
   /**
-   * Exports the open film as an MP4 with `preset`'s sound, the one export running: the film reviewed first, then
+   * Exports the open film as an MP4, with output options resolved against the checked film, then
    * written where `where` says once it is (null: nowhere, and nothing is written), its progress sent as it draws.
    */
   async function exportTo(
     state: NonNullable<typeof open>,
-    preset: ReturnType<typeof exportPreset>,
+    preferences: unknown,
     controller: AbortController,
     where: () => Promise<string | null>,
   ): Promise<{ file: string; gpu: boolean; renderer: string } | null> {
@@ -529,19 +529,26 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
     };
     try {
       const checked = checkFilm(state, false);
-      const errors = (await checked).issues.filter(issue => issue.severity === 'error');
+      const { film, issues } = await checked;
+      const errors = issues.filter(issue => issue.severity === 'error');
       controller.signal.throwIfAborted();
       if (errors.length) throw new Error(`Before exporting: ${errors.map(issue => issue.text).join('\n')}`);
+      if (!film) throw new Error('The film is not ready yet.');
+      const settings = resolveExport(film, preferences);
+      const preset = exportPreset(settings.preset);
       const file = await where();
       if (!file) return null;
       await state.check.assertCurrent(checked);
       chosen = Date.now();
-      const target = { file, preset: preset.id };
+      const target = { file, preset: preset.id, settings };
+      latest = { ...latest, ...target };
       controller.signal.throwIfAborted();
       if (open !== state || state.build?.version !== build.version)
         throw new Error('The film changed before export. Review the latest preview and export again.');
       // Several stages at once, each a window drawing every n-th frame, as `oms render` draws with several browsers.
-      await exportFrames(state.project.path, build.version, file, (_, report) => tell({ kind: 'mp4', ...report, ...target }), controller.signal, openStage, ffmpegPath(), { stages: renderStages(), loudness: preset.loudness, title: state.project.title });
+      await exportFrames(state.project.path, build.version, file, (_, report) => tell({ kind: 'mp4', ...report, ...target }), controller.signal, openStage, ffmpegPath(), {
+        stages: renderStages(), settings, loudness: settings.muted ? null : preset.loudness, title: state.project.title,
+      });
       exported = state.exportedFilm = file;
       // Every stage drew on the one path found for this Chrome (ADR 0022), said with the export.
       const path = await drawPath(await studioChrome(join(app.getAppPath(), 'resources')));
@@ -578,7 +585,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       const dir = state.project.path;
       state.agentExport = {
         controller,
-        done: exportTo(state, preset, controller, async () => {
+        done: exportTo(state, { ...defaultPreferences, preset: preset.id }, controller, async () => {
           if (state.builtinId === 'export' && await currentVerification(dir, state.inputs, app.getVersion()) !== 'verified') {
             throw new Error('Run verify_film on the current revision before exporting.');
           }
@@ -3381,11 +3388,10 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       }
     };
 
-    handle(CHANNELS.exportFilm, async (event, presetId: unknown) => {
+    handle(CHANNELS.exportFilm, async (event, preferences: unknown = defaultPreferences) => {
       const state = requireOpen();
-      const preset = exportPreset(typeof presetId === 'string' ? presetId : 'original');
       if (exporting || working) throw new Error('Wait for the current task to finish before exporting.');
-      return exportTo(state, preset, new AbortController(), async () => {
+      return exportTo(state, preferences, new AbortController(), async () => {
         const window = host.window?.() ?? BrowserWindow.fromWebContents(event.sender);
         const options = {
           title: (await studioTranslator())('Export the film'),

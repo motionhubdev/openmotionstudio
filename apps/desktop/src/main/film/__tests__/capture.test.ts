@@ -318,6 +318,34 @@ describe('an export drawn by several stages', () => {
     expect(tags).toContain('title=晨光里的第一杯 \\= "1"');
   }, 30_000);
 
+  it('draws at the requested cadence and size, with independent codec, sound and subtitle choices', async () => {
+    const source = {
+      ...small, seconds: 1,
+      scenes: [{ ...small.scenes[0]!, duration: 1, lines: [{ id: 'l', text: 'Hello.', start: 0.2, end: 0.8 }] }],
+      narration: [{ src: 'voice/missing.mp3' }],
+    } as unknown as FilmInfo;
+    for (const subtitles of ['both', 'track', 'srt', 'none'] as const) {
+      const times: number[] = [];
+      const setOutput = vi.fn(async () => {});
+      const open = async () => ({ ...fakeStage().stage, film: source, setOutput, png: async (t: number) => { times.push(t); return png(t); } });
+      const file = join(dir, `${subtitles}.mp4`);
+      const hevc = subtitles === 'track';
+      const sidecar = join(dir, `${subtitles}.srt`);
+      await writeFile(sidecar, 'Unrelated');
+      await exportFrames(dir, 1, file, () => {}, new AbortController().signal, open, ffmpeg, {
+        stages: 2, segmentFrames: 12,
+        settings: { width: 128, height: 64, fps: 24, codec: hevc ? 'hevc' : 'h264', quality: 'ultra', muted: true, subtitles, preset: 'original' },
+      });
+      expect(setOutput).toHaveBeenCalledTimes(2);
+      expect(times.sort((a, b) => a - b)).toEqual(Array.from({ length: 24 }, (_, i) => i / 24));
+      const info = spawnSync(ffmpeg, ['-hide_banner', '-i', file], { encoding: 'utf8' }).stderr;
+      expect(info).toMatch(hevc ? /Video: hevc .*hvc1.*128x64.*24 fps/ : /Video: h264 .*128x64.*24 fps/);
+      expect(info).not.toMatch(/Audio:|AIGC/);
+      expect(info.includes('Subtitle: mov_text')).toBe(['both', 'track'].includes(subtitles));
+      expect(await readFile(sidecar, 'utf8')).toContain(['both', 'srt'].includes(subtitles) ? 'Hello.' : 'Unrelated');
+    }
+  }, 30_000);
+
   it('carries the lines as a subtitle track, but not in a film that draws them as captions; SubRip beside it either way', async () => {
     const said = { ...small, scenes: [{ ...small.scenes[0]!, lines: [{ id: 'l', text: 'Hello.', start: 0.5, end: 2 }] }] } as unknown as FilmInfo;
     const streams = (file: string) => {

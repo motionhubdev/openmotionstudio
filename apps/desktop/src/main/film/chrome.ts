@@ -652,7 +652,7 @@ async function openIn(binary: string, dir: string, output: string, studio: strin
     // Driven, each frame is one begin frame at the film's rate, in the browser's clock (CLOCK_MONOTONIC, as Node's
     // hrtime): a frame that changed nothing comes back without a picture, and is asked for again.
     let ticks = Number(process.hrtime.bigint() / 1_000_000n);
-    const interval = 1000 / film.fps;
+    let interval = 1000 / film.fps;
     const beginFrame = async (screenshot: boolean): Promise<Buffer | null> => {
       for (let attempt = 0; attempt < 5; attempt++) {
         ticks += interval;
@@ -701,6 +701,15 @@ async function openIn(binary: string, dir: string, output: string, studio: strin
       served,
       crashed: () => crashed !== '',
       inspect: () => timeout(evaluate<Inspection>(inspectScript), 'Inspecting the frame'),
+      async setOutput({ width, height, fps }) {
+        interval = 1000 / fps;
+        if (width === film.width && height === film.height) return;
+        // Keep the layout in film pixels. Density gives type and vector art real detail at larger export sizes.
+        await pipe.send('Emulation.setDeviceMetricsOverride', {
+          width: film.width, height: film.height, mobile: false,
+          deviceScaleFactor: Math.max(width / film.width, height / film.height),
+        }, sessionId);
+      },
       async png(t: number, box?: Box) {
         // A seek that fails after the GPU process crashed failed for the crash (its video decoder went with it): said so.
         const error = await timeout(seekTo(t), `The frame at ${t.toFixed(2)} s`).catch((failed: unknown) => {

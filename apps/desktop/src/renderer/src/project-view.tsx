@@ -59,6 +59,7 @@ import { AssetsPanel, type AssetsPanelHandle, assetReference } from './assets-pa
 import { CodeFiles, type CodeFocus, CodeView, ModelView } from './code-view';
 import { useFilmCheck } from './use-film-check';
 import { ReviewPanel } from './review-panel';
+import type { ExportPreferences } from '../../shared/export-presets';
 import { ExportDialog, ExportProgressDialog } from './export-dialog';
 import { PlaybookTab } from './playbook-tab';
 import { VoiceView } from './voice-view';
@@ -830,12 +831,12 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
       JSON.stringify(selected.map(({ text, time, scene }) => ({ text, time, scene }))));
   }
 
-  async function exportFilm(preset: string) {
+  async function exportFilm(preferences: ExportPreferences) {
     setToast(null);
     setProgress(0);
     exportingRef.current = false;
     try {
-      const exported = await window.studio.exportFilm(preset);
+      const exported = await window.studio.exportFilm(preferences);
       // Its dialog says where it went; the offer it earns waits for the dialog to close.
       if (exported) {
         const offer = await exportOffer();
@@ -1646,7 +1647,7 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
       ) : (
         <ExportDialog review={review} checking={checking || checkDisabled} checkError={checkError}
           onReview={() => setDialog('review')} onClose={() => setDialog(null)}
-          onExport={preset => { setDialog(null); void exportFilm(preset); }} />
+          onExport={preferences => { setDialog(null); void exportFilm(preferences); }} />
       ))}
       {exporting && (
         <ExportProgressDialog

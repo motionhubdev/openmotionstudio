@@ -141,6 +141,24 @@ describe.skipIf(!CHROME)('a frame and what it loads, drawn in Chrome', () => {
     }
   }
 
+  it('renders export pixels at the target density without changing film layout or timing', async () => {
+    const { dir, output } = await project(FILM(`function Part() {
+      return <div style={{width: 64, height: 64, background: 'rgb(0, 200, 0)'}} />;
+    }`));
+    const stage = await openChromeStage(CHROME!, dir, output, studio, join(dir, '.oms', 'chrome'));
+    try {
+      for (const size of [128, 48]) {
+        await stage.setOutput!({ width: size, height: size, fps: 60 });
+        const image = await stage.png(0.5);
+        expect([image.readUInt32BE(16), image.readUInt32BE(20)]).toEqual([size, size]);
+        expect(colour(image)).toEqual([0, 200, 0]);
+        expect(stage.film).toMatchObject({ width: 64, height: 64, fps: 30 });
+      }
+    } finally {
+      await stage.close();
+    }
+  }, 60_000);
+
   it('photographs a frame only once what it loads has loaded, never the fallback', async () => {
     expect(colour(await frame(FILM(LATER)))).toEqual([0, 200, 0]);
   }, 60_000);

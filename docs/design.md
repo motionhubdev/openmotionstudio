@@ -116,8 +116,8 @@ A top bar over a grid of panels (`project-view.tsx`):
   bar with the share done, the time left and the time spent; at its end it says the file and what drew it, or why it
   stopped, with Show in folder and Close. Saving a film file (.oms) shows the same dialog with its own steps (reading the
   project's files, compressing them, writing the file), how many files it holds and their size, and the dot-folders it
-  left out. The MP4 dialog uses the current technical check. A film with
-  sound says its loudness in one folded line ("Sound loudness: As mixed") that opens onto the app's select. The bar has no Settings button: OpenMotionStudio's settings are the app's, not the film's, and open in Home
+  left out. The MP4 dialog reuses the current technical check and shows the chosen output settings.
+  The bar has no Settings button: OpenMotionStudio's settings are the app's, not the film's, and open in Home
   from Ctrl/⌘ , or from their row in the shortcuts dialog. The assistant's model menu and Voice can take the person
   directly to the relevant setup page.
 - **Workspace tabs** form a segmented mode switch between the project and export controls. A single highlight
@@ -594,9 +594,10 @@ and return to their saved visibility on a wider window.
 Version history opens a wide dialog. Its dated timeline selects a change, with the request, affected paths and
 Before/After playback beside it. Restore follows the displayed side; its confirmation lists the net changes and
 explains what happens to the conversation. Checks distinguish blockers from structural warnings;
-no passing sample is labelled as proof of complete visual correctness. Export's native modal shows the real film
-specification, its sound (the sounds mixed, or picture only), its subtitles (captions in the picture where the film
-draws them; the lines as a track and an .srt beside it) and check outcome before the vermilion save action.
+no passing sample is labelled as proof of complete visual correctness. Export's native modal keeps resolution, frame
+rate and quality in view. More settings cover the codec, sound, loudness and subtitle delivery. Show the resulting
+dimensions, frame rate, unchanged duration and estimated file size before the vermilion save action. A size estimate
+is not a guarantee; the finished export reports the actual size.
 
 Home introduces three starting-point cards in the same paper/ink palette. The assistant's brief is a compact
 optional form that prepares a message. Asset cards show real local images or a font icon, with an explicit message
