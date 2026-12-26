@@ -185,7 +185,7 @@ it('runs Compress on the built-in agent: a summary in place of the older turns i
   const items = JSON.parse(await readFile(join(project, '.oms', 'agent.json'), 'utf8')).items as ChatItem[];
   expect(items.slice(0, before.length)).toEqual(before);
   expect(items.slice(before.length)).toEqual([{ kind: 'marker', marker: 'compacted', text: 'The conversation was compacted to fit the model’s context.' }]);
-  expect(await workspace.handlers.get(CHANNELS.conversation)!({} as never)).toEqual({ items, running: false, skills: [] });
+  expect(await workspace.handlers.get(CHANNELS.conversation)!({} as never)).toEqual({ items, running: false, skills: [], suggestion: 'What next step would you recommend, and why?' });
   await workspace.close();
 });
 
@@ -265,7 +265,7 @@ describe('one visible conversation for every agent', () => {
     expect(await call(first, CHANNELS.sendMessage, 'Make a film', [], [], 1)).toEqual({ ok: true });
     const items = await shown(first);
     expect(kinds(items)).toEqual(['user:Make a film', 'plan', 'assistant:Drawn.']);
-    expect(await onDisk('agent.json')).toEqual({ kind: 'built-in', items });
+    expect(await onDisk('agent.json')).toEqual({ kind: 'built-in', items, suggestion: 'What next step would you recommend, and why?' });
     // The native session is only the protocol's messages.
     expect((await onDisk('native-session.json')).map((m: MessageParam) => m.role)).toEqual(['user', 'assistant', 'user', 'assistant']);
     await first.close();
