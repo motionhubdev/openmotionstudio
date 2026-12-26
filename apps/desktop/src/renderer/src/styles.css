@@ -8438,7 +8438,7 @@ input.select-trigger:disabled {
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 16px;
   padding: 20px 12px 16px;
   border-right: 1px solid var(--line);
 }
@@ -8448,7 +8448,7 @@ input.select-trigger:disabled {
 .home-nav-foot {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 2px;
 }
 
 .home-nav :is(nav, .home-nav-foot) button {
