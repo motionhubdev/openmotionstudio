@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-26 — OpenMotionStudio 0.5.1
+
+- **What:** The desktop release adds editor workspaces, media imports, version comparisons, automatic preview following and configurable MP4 exports.
+- **Why:** Review changes and adjust export settings without editing the film.
+- **Breaking:** The preview follow toggle is gone. Manual controls still take priority.
+- **Upgrade:** Install the desktop update. The CLI stays at 0.5.0.
+- **Refs:** [Release](https://github.com/motionhubdev/openmotionstudio/releases/tag/v0.5.1).
+
 ## 2026-12-26 — Consistent preview toolbar controls
 
 - **What:** Pick, Region and the resolution picker share a height and a transparent resting state.

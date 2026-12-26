@@ -5,11 +5,14 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { CHANNELS, EVENTS, type AgentEvent, type ChatItem, openQuestion } from '../../shared/api';
 import { BuiltInAdapter } from '../agent/builtin';
 import { CodexAdapter } from '../agent/codex';
+import { completionGuide } from '../agent/next-prompt';
 import { ProjectHistory } from '../history';
 import type { Message, MessageParam } from '@motionhub/harness';
 import { createWorkspace } from '../workspace';
 import { projectAt } from '../project';
 import { askCatalogue, forgetCatalogue } from '../models/catalogue';
+
+const nativeRequest = (text: string) => [{ type: 'text', text }, { type: 'text', text: completionGuide('built-in') }];
 
 // Turns through the workspace with the provider's model and Codex replaced: the person's words sent mid-turn reach the
 // project's built-in session through steerAgent, join at the next step and are kept in .oms/native-session.json; and the
@@ -174,7 +177,7 @@ it('runs Compress on the built-in agent: a summary in place of the older turns i
   expect(kept).toHaveLength(3);
   expect(JSON.stringify(kept[0])).toContain('The film was made, blue.');
   expect(kept.slice(1)).toEqual([
-    { role: 'user', content: [{ type: 'text', text: 'Now fade it in' }] },
+    { role: 'user', content: nativeRequest('Now fade it in') },
     expect.objectContaining({ role: 'assistant' }),
   ]);
   const events = window.webContents.send.mock.calls.filter(([channel]) => channel === EVENTS.agent).map(([, event]) => event as AgentEvent);
@@ -185,7 +188,7 @@ it('runs Compress on the built-in agent: a summary in place of the older turns i
   const items = JSON.parse(await readFile(join(project, '.oms', 'agent.json'), 'utf8')).items as ChatItem[];
   expect(items.slice(0, before.length)).toEqual(before);
   expect(items.slice(before.length)).toEqual([{ kind: 'marker', marker: 'compacted', text: 'The conversation was compacted to fit the model’s context.' }]);
-  expect(await workspace.handlers.get(CHANNELS.conversation)!({} as never)).toEqual({ items, running: false, skills: [], suggestion: 'What next step would you recommend, and why?' });
+  expect(await workspace.handlers.get(CHANNELS.conversation)!({} as never)).toEqual({ items, running: false, skills: [] });
   await workspace.close();
 });
 
@@ -265,7 +268,7 @@ describe('one visible conversation for every agent', () => {
     expect(await call(first, CHANNELS.sendMessage, 'Make a film', [], [], 1)).toEqual({ ok: true });
     const items = await shown(first);
     expect(kinds(items)).toEqual(['user:Make a film', 'plan', 'assistant:Drawn.']);
-    expect(await onDisk('agent.json')).toEqual({ kind: 'built-in', items, suggestion: 'What next step would you recommend, and why?' });
+    expect(await onDisk('agent.json')).toEqual({ kind: 'built-in', items });
     // The native session is only the protocol's messages.
     expect((await onDisk('native-session.json')).map((m: MessageParam) => m.role)).toEqual(['user', 'assistant', 'user', 'assistant']);
     await first.close();
@@ -318,7 +321,7 @@ describe('one visible conversation for every agent', () => {
     // The built-in agent's native session holds only what was said to it: the handoff of what Codex had, then the words.
     const [first] = (await onDisk('native-session.json'))[0].content;
     expect(first.text).toMatch(/^<handoff>\n[\s\S]*## The person's latest request before this message\n\nHello Codex\n/);
-    expect((await onDisk('native-session.json'))[0].content.slice(1)).toEqual([{ type: 'text', text: 'Hello again' }]);
+    expect((await onDisk('native-session.json'))[0].content.slice(1)).toEqual(nativeRequest('Hello again'));
     await call(workspace, CHANNELS.useAgent, 'codex');
     expect(await onDisk('native-session.json')).toEqual([]);
     await call(workspace, CHANNELS.sendMessage, 'Back to you', [], [], 1);
@@ -344,7 +347,7 @@ describe('one visible conversation for every agent', () => {
     const native = (await onDisk('native-session.json')) as MessageParam[];
     expect(JSON.stringify(native[0])).toContain('Earlier: a film, then brighter.');
     expect(JSON.stringify(native)).not.toContain('<handoff>');
-    expect(native.at(-2)).toEqual({ role: 'user', content: [{ type: 'text', text: 'Slower' }] });
+    expect(native.at(-2)).toEqual({ role: 'user', content: nativeRequest('Slower') });
     expect(kinds(await shown(workspace)).filter((k) => k.startsWith('marker'))).toEqual(['marker:The conversation was compacted to fit the model’s context.']);
   });
 
@@ -515,7 +518,7 @@ describe('one visible conversation for every agent', () => {
     expect((await shown(workspace)).at(-1)).toEqual({ kind: 'notice', text: 'There is nothing to compact yet.', error: false });
     await call(workspace, CHANNELS.sendMessage, 'Start again', [], [], 1);
     if (kind === 'built-in') {
-      expect((await onDisk('native-session.json'))[0]).toEqual({ role: 'user', content: [{ type: 'text', text: 'Start again' }] });
+      expect((await onDisk('native-session.json'))[0]).toEqual({ role: 'user', content: nativeRequest('Start again') });
     } else {
       // Compress opened the new thread, with nothing handed to it, and the message went on in it.
       expect(mocks.opened).toEqual([undefined, undefined, 'thread-2']);
