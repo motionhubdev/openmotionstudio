@@ -27,7 +27,6 @@ export function changedPreview(before: FilmInfo, film: FilmInfo): Cue | undefine
 }
 
 export function usePreviewFollow(player: Player, blocked: boolean, busy: boolean) {
-  const [following, onFollow] = useState(true);
   const [preview, show] = useState<Cue | null>(null);
   const [pending, queue] = useState<WorkspaceRequest | null>(null);
   const before = useRef<FilmInfo | null>(null);
@@ -35,7 +34,7 @@ export function usePreviewFollow(player: Player, blocked: boolean, busy: boolean
   const dragging = useRef(false);
   const pausedUntil = useRef(0);
   const { film, ready, playing, tool, solo } = player;
-  const unavailable = !following || blocked || !!tool || !!solo || !!player.error;
+  const unavailable = blocked || !!tool || !!solo || !!player.error;
 
   useEffect(() => {
     const yieldControl = () => {
@@ -108,5 +107,5 @@ export function usePreviewFollow(player: Player, blocked: boolean, busy: boolean
     const timer = setTimeout(() => show(null), preview.to ? (preview.to - preview.time) * 1000 : 2400);
     return () => clearTimeout(timer);
   }, [preview]);
-  return { following, onFollow, preview, queue };
+  return { preview, queue };
 }

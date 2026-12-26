@@ -81,8 +81,6 @@ export const zh: Record<string, string> = {
   "Motion not found: {0}": "未找到动效：{0}",
   "Images": "图片",
   "Fonts": "字体",
-  "Follow the agent": "跟随智能体",
-  "Follow the agent in the preview": "在预览中跟随智能体",
   "Viewing frame · {0}": "查看画面 · {0}",
   "Replaying · {0}–{1}": "回放片段 · {0}–{1}",
   "Close {0}": "关闭{0}",

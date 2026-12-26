@@ -460,8 +460,6 @@ const visual = (kind: Asset['kind'] | null | undefined) => kind === 'image' || k
 
 export function Stage({
   player,
-  following,
-  onFollow,
   preview,
   build,
   marks,
@@ -482,8 +480,6 @@ export function Stage({
   disabled = false,
 }: {
   player: Player;
-  following: boolean;
-  onFollow(enabled: boolean): void;
   preview: WorkspaceRequest['preview'] | null;
   build: BuildResult | null;
   marks: Mark[];
@@ -1062,8 +1058,6 @@ export function Stage({
       </div>
       <Controls
         player={player}
-        following={following}
-        onFollow={onFollow}
         tool={tool}
         full={full}
         disabled={disabled}
@@ -1082,8 +1076,6 @@ export function Stage({
  */
 function Controls({
   player,
-  following,
-  onFollow,
   tool,
   full,
   disabled,
@@ -1093,8 +1085,6 @@ function Controls({
   onAsk,
 }: {
   player: Player;
-  following: boolean;
-  onFollow(enabled: boolean): void;
   tool: Tool;
   full: boolean;
   disabled: boolean;
@@ -1193,17 +1183,6 @@ function Controls({
         >
           <SquareDashed size={14} />
           <span><Translated text="Region" /></span>
-        </button>
-        <button
-          type="button"
-          className="follow-agent"
-          aria-pressed={following}
-          aria-label={tr("Follow the agent")}
-          data-tip={tr("Follow the agent in the preview")}
-          onClick={() => onFollow(!following)}
-        >
-          <ScanEye size={14} />
-          <span>{tr("Follow the agent")}</span>
         </button>
         {onReference && (
           <button

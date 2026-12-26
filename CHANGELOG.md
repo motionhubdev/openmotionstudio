@@ -3,6 +3,22 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-26 — Consistent preview toolbar controls
+
+- **What:** Pick, Region and the resolution picker share a height and a transparent resting state.
+- **Why:** Align the controls and reserve highlighting for interactions.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** [Workspace](docs/design.md#the-workspace).
+
+## 2026-12-26 — Automatic preview following
+
+- **What:** The preview follows the agent without a toggle. Manual playback and navigation still take priority.
+- **Why:** Keep the playback toolbar simpler.
+- **Breaking:** The preview no longer offers an opt-out.
+- **Upgrade:** Nothing.
+- **Refs:** [Workspace](docs/design.md#the-workspace).
+
 ## 2026-12-26 — Carry creative choices across agent sessions
 
 - **What:** Agents are asked to keep characters, look, music, decisions and progress in `film.md`. Studio refreshes these notes on each regular turn. The film skill now directs visual previews to the editable film by default.

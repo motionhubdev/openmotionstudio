@@ -94,7 +94,7 @@ to leave the chip room.
   - The built-in agent keeps its provider's model.
 - **The header** shows the context ring. The agent and model picker stays in the composer.
   A `show_workspace` card lets the person open a result in its [workspace](../design.md#the-workspace).
-  **Follow the agent** is a preview control, not permission to switch workspaces. A request to participate is not an approval.
+  The preview follows the agent automatically without switching workspaces. A request to participate is not an approval.
 - **Tests**: the start arguments for each Claude Code setting, the `turn/start` fields for Codex, the settings' shape on
   disk.
 

@@ -131,8 +131,8 @@ A top bar over a grid of panels (`project-view.tsx`):
 - **Agent activity** can surface a temporary tab without selecting it: browsing or recording with elapsed time,
   searching for or adding a motion, or generating narration with line progress. Visiting a tab keeps it open.
   Closing it hides that activity, not the job. A request to participate is marked **Waiting for you**.
-- **Follow the agent** sits to the right of **Pick** and **Region** below the picture and starts on. It moves the
-  preview, never the active workspace. For example, when the agent inspects a still from the film, the player can
+- The preview follows the agent automatically without switching workspaces. Manual controls take priority.
+  For example, when the agent inspects a still from the film, the player can
   show that moment. Precise positioning requires a preview event with a target. A file change alone does not tell
   the player which frame or part of the picture changed.
 - **Voice** (`voice-view.tsx`) opens a view of its own across the

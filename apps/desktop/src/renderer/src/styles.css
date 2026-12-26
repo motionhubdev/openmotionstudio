@@ -2250,24 +2250,30 @@ input[type='radio'] {
 
 .spec-picker {
   position: relative;
-  margin-left: 4px;
+  display: flex;
 }
 
-/* The film's size and rate, which open the usual ones to ask the agent for. */
+.pointing {
+  display: flex;
+  gap: 5px;
+}
+
+.pointing button,
 .stage-bar .spec {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   height: 26px;
-  padding: 0 8px;
+  padding: 0 9px;
   border: 0;
-  border-radius: var(--r-button);
-  background: none;
-  font-size: 12px;
-  color: rgb(255 255 255 / 0.55);
+  border-radius: var(--r-control);
+  background: transparent;
+  font: 500 12px var(--font-ui);
+  color: inherit;
   white-space: nowrap;
 }
 
+.pointing button:hover:not(:disabled, [aria-pressed='true']),
 .stage-bar .spec:hover:not(:disabled),
 .stage-bar .spec[aria-expanded='true'] {
   background: rgb(255 255 255 / 0.12);
@@ -2378,47 +2384,12 @@ input[type='radio'] {
   color: var(--text);
 }
 
-.pointing {
-  display: flex;
-  padding: 2px;
-  gap: 5px;
-  border-radius: var(--r-button);
-  background: rgb(255 255 255 / 0.08);
-}
-
-.pointing button {
-  height: 26px;
-  white-space: nowrap;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 0 9px;
-  border: 0;
-  border-radius: var(--r-control);
-  background: transparent;
-  color: inherit;
-  font: 500 12px var(--font-ui);
-}
-
-.pointing button:hover:not(:disabled, [aria-pressed='true']) {
-  background: rgb(255 255 255 / 0.12);
-  color: #fff;
-}
-
 .pointing button[aria-pressed='true'] {
   background: var(--cobalt);
   color: var(--on-cobalt);
 }
 
-.pointing .follow-agent[aria-pressed='true'] {
-  background: color-mix(in srgb, var(--on-stage) 12%, transparent);
-  color: var(--on-stage);
-}
-
-.pointing .follow-agent[aria-pressed='true'] svg {
-  color: color-mix(in srgb, var(--cobalt) 50%, white);
-}
-
+.stage-bar .spec:disabled,
 .pointing button:disabled {
   opacity: 0.4;
 }

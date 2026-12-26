@@ -1406,8 +1406,6 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
             </Activity>
           )}
           <Stage
-            following={follow.following}
-            onFollow={follow.onFollow}
             preview={follow.preview}
             hidden={wide}
             player={player}

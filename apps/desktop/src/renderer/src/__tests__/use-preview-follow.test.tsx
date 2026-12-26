@@ -21,7 +21,7 @@ it('replays a changed layer in its scene with a clipped normalized box', () => {
   expect(changedPreview(film, film)).toBeUndefined();
 });
 
-it('follows by default, coalesces stills and yields to manual control and opt-out', () => {
+it('coalesces stills and resumes automatic following after manual control', () => {
   vi.useFakeTimers();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const player = { film, ready: true, seek: vi.fn(), playRange: vi.fn() } as unknown as Player;
@@ -41,8 +41,5 @@ it('follows by default, coalesces stills and yields to manual control and opt-ou
   expect(player.seek).toHaveBeenCalledTimes(2);
   cue(6, 10); tick(0);
   expect(player.playRange).toHaveBeenCalledWith(6, 8);
-  act(() => follow.onFollow(false));
-  cue(5); tick(1000);
-  expect(player.seek).toHaveBeenCalledTimes(2);
   act(() => root.unmount());
 });
