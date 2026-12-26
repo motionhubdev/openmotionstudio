@@ -28,7 +28,8 @@ import {
   ChartColumn,
   X,
 } from 'lucide-react';
-import { BRIEF_FILES, MAX_ASSET_BYTES, MAX_BRIEF, projectTitle } from '../../shared/api';
+import { BRIEF_FILES, MAX_ASSET_BYTES, MAX_BRIEF } from '../../shared/api';
+import { displayTitle, ProjectTitle } from './project-title';
 import { AgentChip } from './assistant';
 import { RetryNotice, useCatalogue } from './catalogue';
 import { fromView } from './model-service';
@@ -294,14 +295,14 @@ function ProjectCard({ project, task, menuOpen, disabled, work, onOpen, onMenu }
     <article className="home-project">
       <button className="project-open" disabled={disabled || project.missing} onClick={onOpen}>
         <div className="project-art">
-          {project.cover ? <img src={project.cover} alt="" decoding="async" /> : <span>{[...projectTitle(project)].slice(0, 2).join('').toUpperCase()}</span>}
+          {project.cover ? <img src={project.cover} alt="" decoding="async" /> : <span aria-hidden="true">{[...displayTitle(project, t('Untitled'))].slice(0, 2).join('').toUpperCase()}</span>}
           {task && <TaskRing task={task} />}
           {task?.status === 'running' && task.progress !== undefined && (
             <span className="task-progress" style={{ width: `${Math.round(task.progress * 100)}%` }} aria-hidden="true" />
           )}
         </div>
         <div className="project-caption">
-          <strong title={project.title ? project.name : undefined}>{projectTitle(project)}</strong>
+          <strong title={project.name}><ProjectTitle project={project} /></strong>
           {/* An open project's caption says what its task is doing, a closed one's when it was last opened. */}
           <small className={task && task.status !== 'idle' ? 'project-activity' : undefined}>
             {project.missing ? t('Project folder not found') : task?.status === 'failed' ? t('Failed') : task && task.status !== 'idle' ? <SystemMessage text={task.activity} /> : opened}
@@ -356,7 +357,8 @@ function OpenProjects({ tasks, disabled, onOpen, children }: {
   const { t } = usePreferences();
   const [expanded, setExpanded] = useState(true);
   // Activity updates reorder the tray. Keep sidebar targets still while work progresses.
-  const ordered = [...tasks].sort((a, b) => projectTitle(a.project).localeCompare(projectTitle(b.project)) || a.project.path.localeCompare(b.project.path));
+  const untitled = t('Untitled');
+  const ordered = [...tasks].sort((a, b) => displayTitle(a.project, untitled).localeCompare(displayTitle(b.project, untitled)) || a.project.path.localeCompare(b.project.path));
   return (
     <div className="open-projects">
       <div className="open-projects-head">
@@ -367,11 +369,11 @@ function OpenProjects({ tasks, disabled, onOpen, children }: {
       </div>
       {expanded && <div className="open-projects-list">
         {ordered.map((task) => {
-          const title = projectTitle(task.project);
+          const title = displayTitle(task.project, untitled);
           return (
             <button key={task.project.path} disabled={disabled} title={`${title}\n${task.project.path}`} onClick={() => onOpen(task)}>
               <TaskRing task={task} />
-              <span className="open-project-title">{title}</span>
+              <span className="open-project-title"><ProjectTitle project={task.project} /></span>
             </button>
           );
         })}

@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-25
+> **Status:** Plan — steps 1 to 3 and 6 built, 7 under way; signing waits for its accounts · **Updated:** 2026-12-26
 
 The components of the Studio and what each owns, the film, the agent and its providers, what is expensive to change, and the order of work.
 
@@ -211,10 +211,12 @@ reservation uses exclusive `mkdir`, appending numeric suffixes on collisions, so
 or overwrite a project. Existing projects and old `userData/Examples` copies are not moved
 ([ADR 0015](../adr/0015-new-projects-live-in-a-default-workspace.md)).
 
-A project made from Home's prompt is created with the person's brief: the main process checks it (a string of at most
-`MAX_BRIEF` characters), names the folder from its first line (`filmName`: no character a folder cannot hold, at
-most 40 characters, no Windows device name) and keeps it on the new editor until that editor's renderer takes it,
-once (`takeBrief`). The brief is never written to disk by the Studio; it reaches the project as the first message.
+New project folders use `OMS-YYYYMMDD-NN` or the sanitized playbook name in place of `OMS`. The main process
+checks Home's brief (a string of at most `MAX_BRIEF` characters) and holds it for the new editor's renderer to
+take once (`takeBrief`) as its first message. The brief does not name the folder. The provisional label is a JSON
+string in `.oms/provisional-title.json`, distinct from the confirmed first heading of `film.md`. The agent gets
+provisional context with the message and can propose a title without changing the heading
+([ADR 0071](../adr/0071-project-folders-and-provisional-titles.md)).
 Home checks up to BRIEF_FILES local video, image, audio and font inputs (including pasted screenshots) before creating a project. The first turn receives the resulting reference IDs, not external paths or media imports.
 
 The project library is `projects.json` in userData: `[{path, lastOpened}]`, most recently opened first, every

@@ -15,7 +15,8 @@ import {
   duplicateProject,
   folderName,
   renameProject,
-  filmName,
+  saveProvisionalTitle,
+  titled,
   forgetProject,
   ignore,
   inLibrary,
@@ -110,10 +111,23 @@ describe('createInWorkspace', () => {
     expect(await readFile(join(workspace, 'A film 2'), 'utf8')).toBe('keep my file');
   });
 
-  it('names a film made without a name film-<id>, with no space, and never the same twice', async () => {
-    const made = await Promise.all(Array.from({ length: 4 }, () => createInWorkspace(root)));
-    for (const project of made) expect(project.name).toMatch(/^film-[a-z0-9]{6}$/);
-    expect(new Set(made.map((p) => p.path)).size).toBe(4);
+  it('numbers new blank and prompted films together by local day, even across simultaneous windows', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date(2026, 0, 7, 23, 59));
+      const made = await Promise.all([createInWorkspace(root), createInWorkspace(root, { brief: 'New idea' }), createInWorkspace(root)]);
+      expect(made.map(p => p.name).sort()).toEqual(['OMS-20260107-01', 'OMS-20260107-02', 'OMS-20260107-03']);
+      expect(made[0]!.provisionalTitle).toBe('');
+      expect(made[1]!.provisionalTitle).toBe('New idea');
+      await writeFile(join(root, 'OMS-20260107-99'), 'keep');
+      expect((await createInWorkspace(root)).name).toBe('OMS-20260107-100');
+      expect((await createInWorkspace(root, { playbook: 'A/B: 动画' })).name).toBe('A-B-动画-20260107-01');
+      expect((await createInWorkspace(root, { playbook: 'A  B--动画' })).name).toBe('A-B-动画-20260107-02');
+      vi.setSystemTime(new Date(2026, 0, 8, 0, 1));
+      expect((await createInWorkspace(root)).name).toBe('OMS-20260108-01');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('reserves different folders for simultaneous creations', async () => {
@@ -133,24 +147,41 @@ describe('createInWorkspace', () => {
   });
 });
 
-describe('filmName', () => {
-  it('names a film from the first line of its brief, as a folder can be named', () => {
-    expect(filmName('  A launch teaser: our app / v2?\nwith details')).toBe('A launch teaser our app v2');
-    expect(filmName('为新的阅读应用制作一段 15 秒的发布短片')).toBe('为新的阅读应用制作一段 15 秒的发布短片');
+describe('working titles', () => {
+  it('keeps a short topic without a URL, slash command or prompt boilerplate', async () => {
+    const from = async (brief: string) => (await createInWorkspace(root, { brief })).provisionalTitle;
+    expect(await from('/video-breakdown https://x.com/clip?token=secret\n请帮我做一段东北虎音乐短片。')).toBe('东北虎音乐短片');
+    expect(await from('/video-breakdown https://x.com/EianLu/status/123?token=secret')).toBe('EianLu');
+    expect(await from('https://x.com/EianLu/status/123\n用浏览器打开，下载这个视频')).toBe('EianLu');
+    expect(await from('https://user:pw@www.example.org/private?token=secret')).toBe('example.org');
+    expect(await from('http://localhost:1234/private?token=secret')).toBe('');
+    expect(await from('Please create a product teaser')).toBe('product teaser');
+    expect(await from('A thirty second explainer on how solar panels turn light into power')).toBe('A thirty second explainer on how solar');
   });
-  it('keeps at most 40 characters, at a word end where there is one', () => {
-    const name = filmName('A thirty second explainer on how solar panels turn light into power');
-    expect([...(name ?? '')].length).toBeLessThanOrEqual(40);
-    expect(name).toBe('A thirty second explainer on how solar');
-    expect(filmName('Reading app launch teaser: calm, warm, 15 seconds')).toBe('Reading app launch teaser calm, warm');
-    expect(filmName('为阅读应用做一段发布短片。')).toBe('为阅读应用做一段发布短片');
+
+  it('bounds and sanitizes only the playbook prefix, with OMS for an empty slug', async () => {
+    const playbook = '../\\ /: *? | ---' + '字'.repeat(50);
+    const project = await createInWorkspace(root, { playbook });
+    expect(project.name).toMatch(/^字{40}-\d{8}-01$/);
+    expect(project.provisionalTitle).toBe(playbook);
+    expect((await createInWorkspace(root, { playbook: '../?' })).name).toMatch(/^OMS-\d{8}-01$/);
   });
-  it('gives no name for nothing usable or a reserved name', () => {
-    for (const brief of ['   ', '???', 'CON', 'nul.', '...']) expect(filmName(brief)).toBeUndefined();
-  });
-  it('gives a name createInWorkspace accepts', async () => {
-    const project = await createInWorkspace(root, filmName('Kinetic type: “Make it move”'));
-    expect(project.name).toBe('Kinetic type “Make it move”');
+
+  it('restores the working title in Home and the editor only until film.md takes precedence', async () => {
+    const library = join(root, 'library.json');
+    const project = await createInWorkspace(root);
+    await rememberProject(library, project);
+    expect(await titled(projectAt(project.path))).toMatchObject({ provisionalTitle: '' });
+    await saveProvisionalTitle(project.path, 'Tiger');
+    expect(await titled(project)).toMatchObject({ provisionalTitle: 'Tiger' });
+    expect((await projectLibrary(library))[0]).toMatchObject({ provisionalTitle: 'Tiger' });
+    expect(fileNameOf(await titled(project))).toBe(project.name);
+    await writeFile(join(project.path, 'film.md'), '# Tiger Groove');
+    expect(await titled(project)).not.toHaveProperty('provisionalTitle');
+    const [recent] = await projectLibrary(library);
+    expect(recent).toMatchObject({ title: 'Tiger Groove' });
+    expect(recent).not.toHaveProperty('provisionalTitle');
+    expect(await titled(await createInWorkspace(root, 'Existing'))).not.toHaveProperty('provisionalTitle');
   });
 });
 

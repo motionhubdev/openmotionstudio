@@ -146,6 +146,7 @@ export const zh: Record<string, string> = {
   "General": "通用",
   "Theme": "主题",
   "Language": "语言",
+  "Untitled": "未命名",
   "Follow system": "跟随系统",
   "Light": "浅色",
   "Dark": "深色",

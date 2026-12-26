@@ -19,7 +19,7 @@ import { allowSoftwareWebGL } from './film/stage';
 import { startFilm } from './film/film';
 import { type CarriedAsk, settlePlaybook, playbookInWorkspace, playbookSource } from './playbooks';
 import { OMS_EXTENSION, filmFileQueue, filmFilesIn, takeProject } from './oms-file';
-import { createInWorkspace, duplicateProject, filmName, folderName, forgetProject, inLibrary, openProject, projectAt, projectLibrary, projectPlaybook, rememberProject, renameProject } from './project';
+import { createInWorkspace, duplicateProject, folderName, forgetProject, inLibrary, openProject, projectAt, projectLibrary, projectPlaybook, rememberProject, renameProject } from './project';
 import { restorePlaybookCatalog } from './playbook-catalog';
 import { askCatalogue } from './models/catalogue';
 import { providers, studioTranslator } from './providers';
@@ -1066,7 +1066,7 @@ if (!primary) {
             // Validate the entire batch before creating a project, including clipboard images without paths.
             const checked = files.length ? await checkReferenceFiles(ffmpegPath(), files.map((file: string | Uint8Array) =>
               typeof file === 'string' ? file : Buffer.from(file.buffer, file.byteOffset, file.byteLength))) : [];
-            project = await createInWorkspace((await workspaceSettings()).path, brief ? filmName(brief.text) : undefined);
+            project = await createInWorkspace((await workspaceSettings()).path, { brief: brief?.text });
             await startFilm(project.path);
             if (brief && checked.length) {
               brief.references = (await addCheckedReferences(project.path, ffmpegPath(), checked)).references;

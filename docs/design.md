@@ -1,6 +1,6 @@
 # Design
 
-> **Status:** Current · **Updated:** 2026-12-25
+> **Status:** Current · **Updated:** 2026-12-26
 
 The Studio's visual system: its identity, colour, type, shape, icons, the workspace's layout, and the rules components follow.
 
@@ -390,8 +390,12 @@ English error the Studio has no translation for is summarized, with its exact te
 The Chinese keeps one word for each thing: an editable project is 作品, its folder is 作品文件夹, its shareable archive is 作品文件, a film (`film.tsx`) is 视频, the workspace is
 工作空间, a playbook is 制作手册, a motion is 动效, and an agent stays Agent.
 
-The project's menu is about this project alone, each row led by its icon, under the film's title (its folder's name,
-muted, while it has none): Rename… (the film's title, `film.md`'s first heading, also by a double-click on the title;
+Home's cards, the open-project list and the editor header show a small muted **Untitled** (未命名) badge beside a
+provisional label, alone if the label is empty. A confirmed title has no badge. Projects with neither a title nor
+provisional state keep their folder name. The badge is never part of the text being edited.
+
+The project's menu is about this project alone, each row led by its icon, under the film's title:
+Rename… (the film's title, `film.md`'s first heading, also by a double-click on the title;
 emptied, the film is untitled), Rename folder… (refused while a task runs; the editor comes back on the renamed folder
 where it was), Duplicate as a new project (a copy beside it without
 the Studio's state, which opens in another editor) and Version history (a dialog of automatic checkpoints for turns that changed source files).

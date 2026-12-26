@@ -17,10 +17,12 @@ export interface Project {
   film: boolean;
   /** The film's title, film.md's first heading (docs/prd/film-titles.md); none while the film has none. */
   title?: string;
+  /** An unconfirmed working title. Empty for a new blank film; absent on older projects and confirmed films. */
+  provisionalTitle?: string;
 }
 
-/** What the Studio calls a project: its film's title, else its folder's name. */
-export const projectTitle = (project: Project): string => project.title ?? project.name;
+/** The display name, without the localized status badge. */
+export const projectTitle = (project: Project): string => project.title ?? (project.provisionalTitle || project.name);
 
 /** The film's bundle, rebuilt whenever a file it imports changes. */
 export interface BuildResult {

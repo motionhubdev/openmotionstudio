@@ -4,13 +4,14 @@
 // ("Components").
 
 import { cp, lstat, mkdir, open, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { randomUUID, randomInt } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import type { LibraryProject, Project, ProjectOrigin } from '../shared/api';
 import { FILM_MD, hasFilm } from './film/film';
 
 export const STATE_DIR = '.oms';
+const PROVISIONAL_TITLE = 'provisional-title.json';
 /** The agents' working files, in STATE_DIR: the one folder of the Studio's state an agent may write. */
 export const SCRATCH_DIR = 'scratch';
 /** Whether `inside`, a path relative to the project, is a file under STATE_DIR/SCRATCH_DIR (exactly so spelled). */
@@ -25,7 +26,7 @@ export function inScratch(inside: string): boolean {
 export const STATE_ENTRIES = [
   'agent.json', 'build', 'claude-skill.md', 'cover.jpg', 'history', 'jobs', 'media-report.json', 'native-session.json',
   'originals', 'peaks', 'pictures', 'reels', 'references', 'references.json', 'playbook.json', 'repos', 'thumbs', 'usage.jsonl',
-  'verified.json', 'verify',
+  'verified.json', 'verify', PROVISIONAL_TITLE,
 ];
 
 /** Files a new folder may already hold and still count as empty. */
@@ -74,29 +75,48 @@ export async function createProject(path: string): Promise<Project> {
 /** Names Windows reserves for devices, which no folder may take. */
 const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)$/i;
 
-/**
- * A folder name for a film from what the person said they want to make: its first line, without the characters a
- * folder name cannot hold, at most 40 characters at a word's end where there is one. None when nothing is left, and the
- * film is named as one made without a brief.
- */
-export function filmName(brief: string): string | undefined {
-  const line = brief.trim().split(/\r?\n/)[0] ?? '';
-  const clean = line.replace(/[\\/:*?"<>|\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim();
+/** A link accompanied only by an instruction to open or download it is better identified by its source. */
+function linkInstruction(line: string): boolean {
+  return /^(?:请|帮我|用浏览器|打开|下载|分析|拆解|这个|这条|视频|链接|[，,。\s])+$/.test(line)
+    || /^(?:please )?(?:open|download|analy[sz]e)(?: (?:this|the))?(?: (?:link|video))?[.!]?$/i.test(line);
+}
+
+/** A short working title, never a folder name. Skip commands and links, especially query strings. */
+function briefTitle(brief: string): string {
+  let source = '';
+  const plain = brief.replace(/(?:https?:\/\/|www\.)\S+/gi, link => {
+    const url = URL.parse(/^www\./i.test(link) ? `https://${link}` : link);
+    if (url && !source) {
+      const host = url.hostname.replace(/^(?:www|mobile)\./, '');
+      const handle = /^(?:x|twitter)\.com$/.test(host) && /^\/([a-z0-9_]{1,15})\/status\/\d+/i.exec(url.pathname);
+      if (handle) source = handle[1]!;
+      else if (/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(host) && !/\.(?:local|internal|localhost)$/.test(host)) source = host.slice(0, 40);
+    }
+    return '';
+  });
+  const clean = plain.split(/\r?\n/)
+    .map(line => line.trim().replace(/^(?:\/[\w-]+(?:\s+|$))+/, '')
+      .replace(/^(?:请)?(?:帮我|给我)?(?:制作|做|创建|生成)(?:一个|一段|一部|一支)?(?:关于)?\s*/, '')
+      .replace(/^(?:please\s+)?(?:make|create|generate)\s+(?:me\s+)?(?:an?\s+)?/i, '')
+      .replace(/[\x00-\x1f\x7f]/g, ' ').replace(/\s+/g, ' ').trim())
+    .find(line => /[\p{L}\p{N}]/u.test(line) && !(source && linkInstruction(line)));
+  if (!clean) return source;
   const chars = [...clean];
   let name = chars.slice(0, 40).join('');
   if (chars.length > 40) {
     const space = name.lastIndexOf(' ');
     if (space >= 20) name = name.slice(0, space);
   }
-  // No trailing dot or space (Windows drops them) and no punctuation left hanging where the words were cut.
-  name = name.replace(/[\s.,;:!?，。、；：！？]+$/u, '');
-  return name && !RESERVED.test(name) ? name : undefined;
+  return name.replace(/[\s.,;:!?，。、；：！？]+$/u, '');
 }
 
-/** A film made without a name: a fixed prefix and six random letters and digits, with no space for a shell or a URL. */
-export function newFilmName(): string {
-  const letters = 'abcdefghijkmnpqrstuvwxyz23456789';
-  return `film-${Array.from({ length: 6 }, () => letters[randomInt(letters.length)]).join('')}`;
+/** Use the local calendar day, not UTC. Normalization is for the folder only, not the displayed playbook name. */
+function dailyPrefix(playbook: string): string {
+  const words = playbook.normalize('NFC').match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}]*/gu) ?? [];
+  const prefix = [...words.join('-')].slice(0, 40).join('').replace(/-$/, '') || 'OMS';
+  const now = new Date();
+  const date = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, '0')).join('');
+  return `${prefix}-${date}-`;
 }
 
 /**
@@ -197,11 +217,37 @@ export async function readTitle(dir: string): Promise<string | undefined> {
   }
 }
 
-/** A project with its film's title, read from film.md; one that cannot be read is no title. */
+/** Empty means a new film without a topic. Older projects have no such file. */
+export async function saveProvisionalTitle(dir: string, title: string): Promise<void> {
+  const text = checkTitle(title) ?? '';
+  const state = join(dir, STATE_DIR);
+  await mkdir(state, { recursive: true });
+  if (!(await lstat(state)).isDirectory()) throw new Error('The project state must be a plain directory.');
+  const temporary = join(state, `${randomUUID()}.tmp`);
+  try {
+    await writeFile(temporary, JSON.stringify(text), { flag: 'wx' });
+    await rename(temporary, join(state, PROVISIONAL_TITLE));
+  } finally {
+    await rm(temporary, { force: true });
+  }
+}
+
+/** A real title in film.md always takes precedence over a working title. */
 export async function titled(project: Project): Promise<Project> {
-  const { title: _, ...rest } = project;
+  const { title: _, provisionalTitle: _working, ...rest } = project;
   const title = await readTitle(project.path).catch(() => undefined);
-  return title ? { ...rest, title } : rest;
+  if (title) return { ...rest, title };
+  const state = join(project.path, STATE_DIR);
+  const file = join(state, PROVISIONAL_TITLE);
+  try {
+    if (!(await lstat(state)).isDirectory()) return rest;
+    const info = await lstat(file);
+    if (!info.isFile() || info.size > TITLE_READ) return rest;
+    return { ...rest, provisionalTitle: checkTitle(JSON.parse(await readFile(file, 'utf8'))) ?? '' };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.warn(`Ignoring an unreadable provisional title: ${file}`);
+    return rest;
+  }
 }
 
 /** A file name for what is made of the project (its export, its film file): its title as a file name can hold it, else its folder's name. */
@@ -211,21 +257,37 @@ export function fileNameOf(project: Project): string {
 }
 
 /**
- * Reserves a fresh child directory atomically; existing files, directories and symlinks are never reused. A name given
- * is numbered when taken (` 2`, ` 3`, …); without one the film is `film-<id>`, drawn again when taken.
+ * Explicit imports and copies keep their names, numbered on collision. For a new film start after today's largest
+ * suffix for this prefix. mkdir reserves the actual number even when two windows saw the same directory listing.
  */
-export async function createInWorkspace(workspace: string, given?: string): Promise<Project> {
-  const name = given === undefined ? undefined : folderName(given);
+export async function createInWorkspace(workspace: string, given: string | { brief?: string; playbook?: string } = {}): Promise<Project> {
+  const explicit = typeof given === 'string';
+  const name = explicit ? folderName(given) : dailyPrefix(given.playbook ?? '');
   await mkdir(workspace, { recursive: true });
-  for (let number = 1; ; number++) {
-    const dir = join(workspace, name === undefined ? newFilmName() : number === 1 ? name : `${name} ${number}`);
+  let number = 1;
+  if (!explicit) {
+    for (const entry of await readdir(workspace)) {
+      const normalized = entry.normalize('NFC');
+      if (!normalized.startsWith(name)) continue;
+      const suffix = normalized.slice(name.length);
+      if (/^\d{2,12}$/.test(suffix)) number = Math.max(number, Number(suffix) + 1);
+    }
+  }
+  for (;; number++) {
+    const leaf = explicit ? (number === 1 ? name : `${name} ${number}`) : name + String(number).padStart(2, '0');
+    const dir = join(workspace, leaf);
     try {
       await mkdir(dir);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'EEXIST') continue;
       throw error;
     }
-    return createProject(dir);
+    const project = await createProject(dir);
+    if (explicit) return project;
+    const provisionalTitle = given.playbook === undefined ? briefTitle(given.brief ?? '')
+      : [...given.playbook.replace(/[\x00-\x1f\x7f]/g, ' ').trim()].slice(0, TITLE_MOST).join('').trim();
+    await saveProvisionalTitle(dir, provisionalTitle);
+    return { ...project, provisionalTitle };
   }
 }
 
@@ -427,8 +489,7 @@ export async function projectLibrary(file: string): Promise<LibraryProject[]> {
         () => undefined,
       );
       const origin = await projectPlaybook(path);
-      const title = await readTitle(path).catch(() => undefined);
-      return { ...project, ...(title ? { title } : {}), lastOpened, modified, missing: false, cover, ...(origin ? { origin } : {}) };
+      return { ...await titled(project), lastOpened, modified, missing: false, cover, ...(origin ? { origin } : {}) };
     }),
   );
 }

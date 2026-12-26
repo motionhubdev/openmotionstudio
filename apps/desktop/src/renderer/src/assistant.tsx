@@ -977,8 +977,8 @@ interface Props {
   onDraft(draft: ComposerDraft): void;
   /** The film's title now (film.md's first heading), so a divider that changed it offers Change back while it holds. */
   title?: string;
-  /** The project folder's name, which a title card shows as the film's name while it has no title. */
-  folder: string;
+  /** Working title, or the folder name for a project created without one. */
+  fallbackTitle: string;
   onRemoveMark(index: number): void;
   onNoteMark(index: number, note: string): void;
   /** The mark whose row is in hand, or null. */
@@ -1079,7 +1079,7 @@ export function Assistant({
   playbookOffer,
   onDraft,
   title,
-  folder,
+  fallbackTitle,
 }: Props) {
   const { t: tr, chinese, system } = usePreferences();
   const [items, setItems] = useState<Row[]>([]);
@@ -1913,7 +1913,7 @@ export function Assistant({
           if (item.kind === 'plan') return i < turnFrom ? <PlanCard key={i} plan={item.plan} /> : null;
           if (item.kind === 'marker') return <Marker key={i} item={item} />;
           if (item.kind === 'title-proposal')
-            return <TitleCard key={i} item={item} current={title} folder={folder} onError={(e) => setItems((items) => [...items, { kind: 'notice', text: reason(e), error: true }])} />;
+            return <TitleCard key={i} item={item} current={title} fallbackTitle={fallbackTitle} onError={(e) => setItems((items) => [...items, { kind: 'notice', text: reason(e), error: true }])} />;
           if (item.kind === 'title')
             return <TitleMarker key={i} item={item} current={title} onError={(e) => setItems((items) => [...items, { kind: 'notice', text: reason(e), error: true }])} />;
           if (item.kind === 'playbook-draft') return <DraftCard key={i} item={item} />;

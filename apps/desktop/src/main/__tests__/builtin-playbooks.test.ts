@@ -64,8 +64,9 @@ it('copies a built-in playbook into My playbooks once, and each click into a fre
   const second = await playbookInWorkspace(dir, { from: 'builtin', id: 'kinetic' }, library);
   expect(second.path).not.toBe(first.path);
   // Named for the playbook and the day, as a film of one of My playbooks is; the second of a day numbered.
-  expect(first.name).toBe(`Kinetic type ${new Date().toISOString().slice(0, 10)}`);
-  expect(second.name).toBe(`${first.name} 2`);
+  expect(first.name).toMatch(/^Kinetic-type-\d{8}-01$/);
+  expect(second.name).toBe(`${first.name.slice(0, -2)}02`);
+  expect(second.provisionalTitle).toBe('Kinetic type');
   expect(await readFile(join(first.path, 'film.tsx'), 'utf8')).toBe('mine');
   const files = join(builtinFolder('kinetic'), 'files');
   expect(await readFile(join(second.path, 'film.tsx'), 'utf8')).toBe(await readFile(join(files, 'film.tsx'), 'utf8'));
@@ -78,6 +79,20 @@ it('copies a built-in playbook into My playbooks once, and each click into a fre
   expect(await readdir(library)).toEqual(['kinetic']);
   expect(() => playbookSource({ from: 'builtin', id: '../escape' })).toThrow('Choose one of the playbooks');
   expect(() => playbookSource({ folder: '../escape' })).toThrow('Choose one of the playbooks');
+});
+
+it('uses the actual editable playbook name, not its original name or library slug', async () => {
+  const source = { from: 'builtin', id: 'kinetic' } as const;
+  await playbookInWorkspace(dir, source, library);
+  const file = join(library, 'kinetic', 'playbook.json');
+  const name = '产品 / Launch: 3D';
+  await writeFile(file, JSON.stringify({ ...JSON.parse(await readFile(file, 'utf8')), name }));
+  const first = await playbookInWorkspace(dir, source, library);
+  const next = await playbookInWorkspace(dir, { folder: 'kinetic' }, library);
+  expect(first.name).toMatch(/^产品-Launch-3D-\d{8}-01$/);
+  expect(first.provisionalTitle).toBe(name);
+  expect(next.name).toBe(first.name.slice(0, -2) + '02');
+  expect(next.provisionalTitle).toBe(name);
 });
 
 it('ships a licence beside every face and track a playbook plays', async () => {

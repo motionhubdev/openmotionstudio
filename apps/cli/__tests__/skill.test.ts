@@ -12,6 +12,16 @@ it('builds Film from the same format an agent installs', async () => {
   expect(skill('film')).not.toContain('<!-- film-format -->');
 });
 
+it('keeps provisional labels out of confirmed film headings in both workflows', async () => {
+  const studio = skill('film');
+  for (const instructions of [studio, await at('oms/SKILL.md')]) {
+    expect(instructions).toContain('provisional title');
+    expect(instructions).toContain('preserve a confirmed title');
+  }
+  expect(studio).toContain('call `propose_title` once');
+  expect(studio).toContain('Do not repeat an unanswered or declined proposal');
+});
+
 it('ships independent skill packages with working relative links and shared workflows', async () => {
   const exporter = fileURLToPath(new URL('../scripts/skill-site/studio.mjs', root));
   const guides = JSON.parse(execFileSync(process.execPath, [exporter], { encoding: 'utf8' }));

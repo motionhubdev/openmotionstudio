@@ -1,6 +1,6 @@
 # Film titles
 
-> **Status:** Current · **Updated:** 2026-12-16
+> **Status:** Current · **Updated:** 2026-12-26
 
 What a film's title is, where it is kept, how it differs from its project folder, how each new film is named, and how
 the person and any agent set or change the title during the conversation.
@@ -11,9 +11,9 @@ A film has a **title** (作品标题), the name a person calls it by, apart from
 disk. The title is any line of text in any language, starts empty, and changes as the film finds its shape in the
 conversation; the folder is named once when the project is made and never renamed because the title changed.
 
-**The title is the first heading of `film.md`**, the brief at the project's root that the film skill already opens with
-`# <the film's title>`. No new file: it is read by the Studio, written by the person, the Studio or an agent, kept in
-git, and carried in a film file (`.oms`) with the rest of the project.
+**The confirmed title is the first heading of `film.md`**, the brief at the project's root. It travels in a film file
+(`.oms`) with the project. Before confirmation, a new Studio project has a separate **provisional title**: a working
+label for finding the project, not a heading, a file name or permission for an agent to set a title.
 
 **Who changes it, and how:**
 
@@ -21,8 +21,9 @@ git, and carried in a film file (`.oms`) with the rest of the project.
   once.
 - **The person asks the agent for one** ("起个标题", "换个名字"): the agent answers with up to three candidates on a card;
   one click uses one.
-- **The agent thinks of a better one by itself**: it proposes on the same card and never writes it unasked.
-- **Whatever writes it, the Studio notices the change** and shows it in the conversation with **Change back**, so a title
+- **The film has a clear direction but no confirmed title**: the agent proposes on the same card. Its first choice
+  can improve the working label once; the person still decides whether to use it.
+- **Whatever writes the confirmed title, the Studio notices the change** and shows it in the conversation with **Change back**, so a title
   never changes silently.
 
 The title is what the Studio shows for the film everywhere: Home, the window, the export and film-file save dialogs,
@@ -31,14 +32,12 @@ the MP4's metadata, the earlier films of a playbook, and a playbook saved from t
 ## Why
 
 - **A film is named in the conversation, not at the start.** On Home a person writes a brief ("做一个 30 秒的咖啡店开业视频"),
-  not a title; the name settles after a few drafts and often changes when the idea does. Today the folder name, taken
-  from the brief's first line or `film-xxxxxx`, is the only name the Studio shows.
+  not a title. That first line might even be a link. It should not become a permanent folder name.
 - **A folder is a poor title.** It cannot hold `/ : * ? " < > |`, ends without a dot or space, and renaming it moves
   every path the agent, the preview and the history hold: today Rename is refused while a task runs. A title can change
   at any moment without touching a path.
-- **`film.md` already holds the title.** The skill has every agent write `# <the film's title>` before film.tsx; the
-  Studio just never reads it. Reading it gives existing films their titles at once and adds no file, no format and no
-  new state to carry.
+- **`film.md` already holds the title.** A working label must not turn into a confirmed title merely because the
+  agent rewrites the brief or the person shares a film file.
 - **The agent knows the film best but the name is the person's.** An agent that renames the film on its own surprises
   them on Home; one that cannot change it when asked is in the way. A card is the Studio's existing way to put a
   suggestion to the person (`add_rule`, `propose_change`).
@@ -53,8 +52,10 @@ the MP4's metadata, the earlier films of a playbook, and a playbook saved from t
 | Changes when | The person sets it; the agent writes one the person named; the person picks one from a card | Only when the person chooses **Rename folder…** with no task running |
 | Shown | Home's card, the window title, the editor's header, dialogs' default file names, the export's metadata | Home's card as a second line, Reveal in folder, the project's path |
 
-A film with no title (no `film.md`, or one without a `# ` heading before its first other content) is shown by its
-folder name, in a muted style, and the agent is told it has none.
+With no confirmed title, a project that has `.oms/provisional-title.json` shows **Untitled** (未命名) alongside the
+working label, or just the localized status if the label is empty. The status is UI, not part of the stored string.
+A confirmed title literally named “Untitled” is still confirmed. Without either title, existing projects, imports and
+copies fall back to their folder name.
 
 The film's on-screen text is not its title. A title card drawn in `film.tsx` is the agent's code like any other text;
 when the title changes and the film shows the old one on screen, the agent offers to change it there as an ordinary
@@ -80,28 +81,29 @@ edit.
   one it last knew. A change it did not make itself shows in the conversation as *Title changed to 《…》* with
   **Change back**, and Home and the window follow.
 
-No `.oms/` state, no new entry in a film file, no ADR-level format: `film.md` was already the person's, the agent's and
-the film file's.
+The optional provisional label is a JSON string local to Studio, not a second source of truth for a confirmed title.
+See [ADR 0071](../adr/0071-project-folders-and-provisional-titles.md).
 
 ## Naming a new film
 
-Each way a project is made gives its folder and its first title by one rule: **the folder is named from what is known
-when it is made, in the person's words where there are some; the title is left empty unless something already is a
-title.** The folder keeps the current numbering on a clash (` 2`, ` 3`, …).
+Studio reserves fresh folders by prefix and local date. Each prefix starts at `01` each day; numbers can grow past
+`99`. The project path never includes the person's prompt, a URL or the name of an attachment.
 
 | How it is made | Folder | First title |
 |---|---|---|
-| New film, blank | `film-<6 letters>` (as now) | none |
-| New film from Home's prompt | the brief's first line, cut at 40 characters at a word's end (`filmName`, as now) | none: a brief is not a title |
-| From a built-in or catalog playbook | `<playbook name> <YYYY-MM-DD>` | none |
-| From one of My playbooks (an episode) | `<playbook name> <YYYY-MM-DD>` (as now) | none; the agent proposes one in the playbook's form (below) |
+| New film, blank | `OMS-YYYYMMDD-NN` | empty working label |
+| New film from Home's prompt or attachments | `OMS-YYYYMMDD-NN` | provisional, never confirmed from a brief |
+| From a built-in, catalog or personal playbook | `<safe playbook name>-YYYYMMDD-NN` | provisional; propose a title in the playbook's form |
 | Import a film file (`.oms`) | the file's name (as now) | its `film.md`'s, else none |
 | Open an existing folder | the folder as it is | its `film.md`'s, else none |
 | Duplicate | `<folder> copy` (as now) | the original's, since `film.md` is copied |
 
-A built-in playbook's film is dated like an episode, so the second film from one playbook is
-`咖啡店开业 2026-12-16` rather than `咖啡店开业 2`. A playbook's own files never hold a `film.md` (it is left aside by
-`start_from_film` already), so a film from a playbook starts untitled.
+For example, two projects made from **Motion Design** on the same day can be `Motion-Design-20261226-01` and
+`Motion-Design-20261226-02`. The prefix is the playbook's name, not its ID or the word “PLAYBOOK”.
+
+The initial working label uses the playbook's display name or a short topic from the brief, skipping slash commands
+and URLs. For a link without a topic, the account name or host can stand in; the URL's query is not part of the
+label. Without a useful subject the label is empty.
 
 **A playbook's naming.** A recurring film often has a fixed title form ("《周报》第 12 期", "v2.4 发布说明"). That is a
 House rule like any other: the person says it once, the agent puts it to them with `add_rule`, and every later film's
@@ -115,7 +117,7 @@ agent proposes titles in that form. No new playbook field.
 |---|---|---|---|
 | The person names the title | "标题改成《晨光里的第一杯》" | Writes it as `film.md`'s first heading, at once | *Title changed to 《…》* · **Change back** |
 | The person asks for a title | "帮我起个标题" | `propose_title` with two or three candidates | A card to pick one |
-| The agent has a better one | after the film changes direction | `propose_title` with one, or up to three | A card to pick one |
+| The untitled film has a direction | after a draft establishes the subject | `propose_title` with one to three candidates | A card to pick one |
 
 The agent writes a title itself **only when the person gave its exact words**, or told it in so many words to pick and
 set one ("你定一个直接改上"). In every other case it proposes. The Studio cannot tell these apart, so the skill states
@@ -140,16 +142,17 @@ lines, exceed 80 characters or are all the current title is refused with the rea
 
 The film skill and the tool's description tell every agent:
 
-- **When the film has found its direction** and has no title yet, typically after the first draft the person did not
-  reject, not in the first reply to a brief.
-- **When the direction changes**: a new subject, audience or tone, or a title that no longer describes the film.
+- **Once the film has a clear direction** and no confirmed title, offer a card, not in the first reply to a brief.
+  The first proposal can refine the
+  working label with its recommended candidate; later cards do not keep renaming the project.
 - **When the person asks** for a title or for another one: two or three that differ in kind (a name, a line, a
   question), not three spellings of one.
-- **At most one card a turn**, and not again after *Not now* unless the film changed direction or the person asks.
+- **No repeated prompts.** Do not repeat a pending or declined proposal or revisit a confirmed title unless asked.
 - **In the playbook's form** when a House rule gives one.
 - **In the film's language**, short, a name and not a sentence; never translated.
 
-The agent reads the title in `film.md`. When the person changed it or answered a card since their last message, that
+The agent reads the confirmed title in `film.md`. Studio supplies provisional context separately as data, not
+instructions. When the person changed the title or answered a card since their last message, that
 message carries a `<film-title>` note with the title as it now is and what they did, beside the playbook's changes, so no
 agent proposes against, or writes over, a title it has not read.
 
@@ -162,7 +165,7 @@ agent proposes against, or writes over, a title it has not read.
 │  ○ 第一杯，从今天开始                           │
 │  ○ 开门的那一刻                                │
 │ From its opening shot and the shop's line.   │  ← why, if given
-│ Now: 咖啡店开业视频 (folder name)              │
+│ Now: 咖啡店开业视频                            │
 │                                              │
 │ [ Use this title ]  [ Edit… ]  [ Not now ]   │
 └──────────────────────────────────────────────┘
@@ -182,8 +185,9 @@ The card's labels are English in the code, translated through `t()`; the titles 
 
 ## The person sets the title in the Studio
 
-- **In the editor's header**: the title is shown at the top of the project view; a double-click edits it in place,
-  Enter saves, Escape leaves it. Clearing it removes the heading and leaves the film untitled.
+- **In the editor's header**: a double-click edits the title in place. Enter confirms even the unchanged provisional
+  label, while leaving the field untouched and moving focus does not. Escape cancels. Clearing the confirmed title
+  removes the heading and leaves the film untitled.
 - **In the project's menu**: **Rename…** now edits the title (and works while a task runs), and **Rename folder…** is
   today's rename, still refused while a task runs. Home's card shows the title, with the folder's name on hover.
 - **In `film.md` itself**: the person may edit the file in any editor; the Studio picks the change up as above.
@@ -200,7 +204,7 @@ The card's labels are English in the code, translated through `t()`; the titles 
   when the agent gives no name; the person can still change it on the draft's card.
 - **`oms`** carries it in `oms pack` with `film.md`, as now. Nothing else in `oms` changes.
 
-Nothing is sent anywhere: a title leaves the computer only inside a film file the person saves, or the MP4 they export.
+Naming a project needs no separate model request. The agent receives naming context with the conversation.
 
 ## Out of scope
 
@@ -222,10 +226,7 @@ Nothing is sent anywhere: a title leaves the computer only inside a film file th
 
 ## Open questions
 
-1. **The brief's folder name.** Keep naming a film's folder from the brief's first line (readable in Finder, but long
-   and sentence-like), or name every new folder `film-<6 letters>` now that the title carries the name. Recommended:
-   keep the brief's, as today.
-2. **Counting.** Whether `title_proposed` and `title_used` join ADR 0025's fixed list of anonymous events, to learn
+- **Counting.** Whether `title_proposed` and `title_used` join ADR 0025's fixed list of anonymous events, to learn
    whether agents propose at the right moment.
 
 ## What was built
@@ -241,7 +242,7 @@ Nothing is sent anywhere: a title leaves the computer only inside a film file th
 3. The same tool among `STUDIO_TOOLS` on the Studio's MCP server for Claude Code, Codex and ACP agents,
    left out of Codex's connection check as the other later tools are.
 4. The MP4's `title` tag (`exportFrames`' `title`); a playbook's earlier films listed by their titles
-   (`earlierFilms`); `draft_playbook`'s name defaulting to the title; a built-in playbook's film named
-   `<playbook name> <YYYY-MM-DD>`, as an episode is (`playbookInWorkspace`).
+   (`earlierFilms`); `draft_playbook`'s name defaulting to the title.
+5. Numbered project folders and a local provisional title separate from the confirmed heading.
 
 [The creator's workflow](../tech/creator-workflow.md) says how the Studio reads `film.md`.

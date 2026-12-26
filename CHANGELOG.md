@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-26 — Give new films stable folders and working titles
+
+- **What:** New films get a local date and sequence number after `OMS` or the cleaned playbook name. Home and the editor mark working titles as Untitled until the person confirms a name. The first title proposal can refine that working title once.
+- **Why:** A pasted URL should not become a folder name, and a temporary name should not be mistaken for a creative decision.
+- **Breaking:** None. Existing projects keep their paths and titles.
+- **Upgrade:** Nothing.
+- **Refs:** `docs/prd/film-titles.md`, `apps/desktop/src/main/project.ts`.
+
 ## 2026-12-25 — Check films automatically and reuse the result for export
 
 - **What:** Checks and Export sit together in the top bar and open separate dialogs. Inspect technical issues or ask the agent to fix them. MP4 export uses the current check instead of repeating it. Open Version history from the project menu. Creative review is optional in the playbook's Checklist chapter.

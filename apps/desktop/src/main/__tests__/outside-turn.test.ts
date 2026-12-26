@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { CHANNELS, EVENTS, type AgentEvent } from '../../shared/api';
 import { createWorkspace } from '../workspace';
-import { projectAt } from '../project';
+import { createInWorkspace, projectAt, titled } from '../project';
 import { ProjectHistory } from '../history';
 import { officialSkills } from '../skill-catalog';
 import breakdown from '../../../../../skills/oms-video-breakdown/oms.json';
@@ -350,6 +350,38 @@ it("says a title the agent wrote in film.md in the conversation, and the person'
   expect((await new ProjectHistory(project).list())[0]).toMatchObject({ label: 'film.md: # Café opening', files: ['film.md'] });
   await expect(state.handlers.get(CHANNELS.setTitle)!({} as never, 'one\ntwo')).rejects.toThrow('A title is one line.');
   await rm(join(project, 'film.md'));
+});
+
+it.each(['card', 'manual'])('refines the working name once and confirms it only by %s', async method => {
+  const created = await createInWorkspace(mocks.root, { brief: 'Create a tiger music video' });
+  const dir = created.path;
+  await writeFile(join(dir, 'film.tsx'), 'export default function Film() { return null; }');
+  await writeFile(join(dir, '.oms', 'agent.json'), JSON.stringify({ kind: 'codex', items: [] }));
+  const window = windowStub();
+  const state = createWorkspace(window as never, vi.fn());
+  workspaces.push(state);
+  await state.open(projectAt(dir));
+  const call = (channel: string, ...args: unknown[]) => state.handlers.get(channel)!({} as never, ...args);
+  const send = (text: string) => call(CHANNELS.sendMessage, text, [], [], 1);
+  const card = () => window.webContents.send.mock.calls.filter(([, event]) => event.type === 'title-proposal').at(-1)![1];
+  mocks.turn = async () => { await mocks.tools!.proposeTitle!(['Tiger Groove'], ''); };
+  await send('Develop the character');
+  expect(JSON.stringify(mocks.sent[0])).toContain('Provisional working title');
+  expect(await titled(created)).toMatchObject({ provisionalTitle: 'Tiger Groove', path: dir });
+  await expect(readFile(join(dir, 'film.md'))).rejects.toMatchObject({ code: 'ENOENT' });
+  await call(CHANNELS.answerTitle, card().id, 'keep');
+  mocks.turn = async () => { await mocks.tools!.proposeTitle!(['New Beat'], ''); };
+  await send('Suggest another name');
+  expect(JSON.stringify(mocks.sent[1])).toContain('Do not repeat');
+  expect(await call(CHANNELS.currentProject)).toMatchObject({ provisionalTitle: 'Tiger Groove' });
+  const name = method === 'manual' ? 'Tiger Groove' : 'New Beat';
+  if (method === 'manual') await call(CHANNELS.setTitle, name);
+  else await call(CHANNELS.answerTitle, card().id, { use: name });
+  await expect(call(CHANNELS.answerTitle, card().id, 'keep')).rejects.toThrow('answered already');
+  const confirmed = await titled(created);
+  expect(confirmed).toMatchObject({ title: name, path: dir, name: created.name });
+  expect(confirmed).not.toHaveProperty('provisionalTitle');
+  expect(await readFile(join(dir, 'film.md'), 'utf8')).toBe(`# ${name}\n`);
 });
 
 it("puts an agent's titles on a card that waits for the person, and tells the agent their answer with the next message", async () => {

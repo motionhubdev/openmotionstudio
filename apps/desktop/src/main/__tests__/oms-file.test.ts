@@ -128,7 +128,7 @@ describe('packing a project', () => {
   it('refuses a folder with no film, and a link to anything outside it', async () => {
     await expect(packProject(await project(join(dir, 'empty'), { 'notes.md': 'x' }))).rejects.toThrow('holds no film.tsx');
     const root = await project(join(dir, 'linked'), FILM);
-    await symlink(join(dir, 'empty'), join(root, 'media', 'outside'));
+    await symlink(join(dir, 'empty'), join(root, 'media', 'outside'), 'junction');
     await expect(packProject(root)).rejects.toThrow('media/outside is a link');
   });
 

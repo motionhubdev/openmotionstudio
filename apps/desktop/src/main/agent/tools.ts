@@ -371,7 +371,7 @@ export const TOOLS: Tool[] = [
   {
     name: 'propose_title',
     description:
-      "Puts one to three titles for the film to the person on a card, the one you recommend first, and returns at once: the card waits for them while you go on, and what they chose comes with their next message. The film's title is the first `# ` heading of film.md; a message tells you when the person changed it or answered your card. Propose when the film has found its direction and has no title (not in your first reply to a brief), when its direction changed and the title no longer fits, or when the person asks for a title (then two or three that differ in kind: a name, a line, a question). At most one card a turn, and not again after the person kept their title unless the film changed direction or they ask. When the person gives the exact title themselves, or tells you to choose and set one, write it as film.md's first heading instead of proposing. In the film's language, short, a name and not a sentence; in the form a House rule of its playbook gives.",
+      "Offer one to three short titles in the film's language on a card, recommended first. The first recommendation can update a provisional working title without confirming it. Never include an Untitled label. Propose once when an untitled film has found its direction, not in your first reply to a brief. Do not repeat a proposal or reconsider a confirmed title unless the person asks. Continue work while the card waits. Only write film.md's first heading yourself if the person explicitly gives the exact title or asks you to choose and set one. Follow the playbook's naming rules.",
     input_schema: {
       type: 'object',
       properties: {

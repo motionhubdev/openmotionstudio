@@ -7,7 +7,7 @@ Read [positioning](prd/positioning.md) first, then [the architecture](tech/archi
 - [Built-in commands and skills](prd/built-in-commands.md) — discover Studio actions, use them in conversation and distinguish them from installed skills.
 - [Positioning](prd/positioning.md) — what the Studio is, for whom, instead of what, and its non-goals.
 - [Playbooks](prd/playbooks.md) — plan: how a creator makes the same kind of film again and again, the first film becoming a playbook and every film after it.
-- [Film titles](prd/film-titles.md) — a film's title as `film.md`'s first heading, apart from its folder; how each new film's folder and title are named; the person naming it, and every agent proposing candidates on a card.
+- [Film titles](prd/film-titles.md) — numbered folders, provisional labels and confirmed titles in `film.md`; how the person names a film and every agent proposes candidates on a card.
 - [Your own voice](prd/your-own-voice.md) — a narration recorded and cleaned in the Studio, a recording or clips imported, a voice cloned by the person at MiniMax or ElevenLabs filling what was not recorded, My voice, the Voice view for a film in the person's voice, and AI speech labelled in the export's metadata.
 
 ## Technical
@@ -112,3 +112,4 @@ Read [positioning](prd/positioning.md) first, then [the architecture](tech/archi
 - [0068 Home and project editors have separate windows](adr/0068-home-and-project-editors-have-separate-windows.md) — one Home, one editor per project, and background work independent of window close; supersedes 0014.
 - [0069 The Studio queues messages by project](adr/0069-the-studio-queues-messages-by-project.md) — queue by default across agents, steer only by choice, and restore unsent work paused.
 - [0070 The agent loop is a package other products share](adr/0070-the-agent-loop-is-a-package-other-products-share.md) — `packages/harness`: the turn, the model protocols and the context, with storage, tools and words left to each host.
+- [0071 Project folders and provisional titles](adr/0071-project-folders-and-provisional-titles.md) — numbered local folders, a working label in Studio state, and a confirmed title in the film brief; replaces the naming part of 0015.

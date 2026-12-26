@@ -42,7 +42,6 @@ import {
   MAX_MARKS,
   MARK_NOTE,
   ofPicture,
-  projectTitle,
   referenceVideo,
   type Mark,
   type Project,
@@ -55,6 +54,7 @@ import {
   type SceneStills,
 } from '../../shared/api';
 import { Assistant, type AssistantHandle } from './assistant';
+import { ProjectTitle } from './project-title';
 import { AssetsPanel, type AssetsPanelHandle, assetReference } from './assets-panel';
 import { CodeFiles, type CodeFocus, CodeView, ModelView } from './code-view';
 import { useFilmCheck } from './use-film-check';
@@ -173,7 +173,7 @@ function Shortcuts({ onClose, onSettings }: { onClose(): void; onSettings(): voi
  * The project's title and its menu, about this project alone: rename the film (a double-click on the title does too),
  * rename or open its folder, and copy it as a new project.
  */
-function ProjectMenu({ project, onResult, onError, onVersions, onReferences }: { project: Project; onResult?(): void; onError(error: unknown): void; onVersions(): void; onReferences(list: ReferenceList): void }) {
+export function ProjectMenu({ project, onResult, onError, onVersions, onReferences }: { project: Project; onResult?(): void; onError(error: unknown): void; onVersions(): void; onReferences(list: ReferenceList): void }) {
   const { t: tr } = usePreferences();
   const [open, setOpen] = useState(false);
   /** What is being renamed, the film's title or its folder, and the name typed so far. */
@@ -198,19 +198,18 @@ function ProjectMenu({ project, onResult, onError, onVersions, onReferences }: {
     setOpen(false);
     action().catch(onError);
   };
-  /**
-   * Ends renaming: a new title is written to film.md, an empty one leaves the film untitled; a new folder name renames
-   * the folder, an empty one changes nothing (main process). The same name changes nothing.
-   */
-  function rename() {
+  const initialTitle = project.title ?? project.provisionalTitle ?? '';
+  /** Only Enter accepts an unchanged working title; tabbing away leaves it provisional. */
+  function rename(confirm: boolean) {
     if (naming === null) return;
     setNaming(null);
     const next = naming.text.trim();
     if (naming.what === 'title') {
+      if (!confirm && next === initialTitle) return;
       if (next !== (project.title ?? '')) window.studio.setTitle(next).catch(onError);
     } else if (next && next !== project.name) window.studio.libraryAction(project.path, 'rename', next).catch(onError);
   }
-  const editTitle = () => { setOpen(false); setNaming({ what: 'title', text: project.title ?? '' }); };
+  const editTitle = () => { setOpen(false); setNaming({ what: 'title', text: initialTitle }); };
 
   return (
     <div className="project-switcher" ref={ref}>
@@ -218,19 +217,20 @@ function ProjectMenu({ project, onResult, onError, onVersions, onReferences }: {
         <input
           className="project-rename"
           aria-label={naming.what === 'title' ? tr("Film title") : tr("Folder name")}
-          placeholder={naming.what === 'title' ? project.name : undefined}
+          placeholder={naming.what === 'title' ? (project.provisionalTitle === undefined ? project.name : tr('Untitled')) : undefined}
           maxLength={naming.what === 'title' ? 80 : undefined}
           value={naming.text}
           autoFocus
           onFocus={(event) => event.currentTarget.select()}
-          data-update-draft={naming.text !== (naming.what === 'title' ? project.title ?? '' : project.name)}
+          data-update-draft={naming.text !== (naming.what === 'title' ? initialTitle : project.name)}
           onChange={(event) => setNaming({ ...naming, text: event.target.value })}
           onKeyDown={(event) => {
             event.stopPropagation();
-            if (event.key === 'Enter') rename();
+            if (event.nativeEvent.isComposing) return;
+            if (event.key === 'Enter') rename(true);
             if (event.key === 'Escape') setNaming(null);
           }}
-          onBlur={rename}
+          onBlur={() => rename(false)}
         />
       ) : (
         <button
@@ -242,7 +242,7 @@ function ProjectMenu({ project, onResult, onError, onVersions, onReferences }: {
           onClick={() => setOpen(!open)}
           onDoubleClick={editTitle}
         >
-          <span className={project.title ? 'name' : 'name untitled'} title={project.path}>{projectTitle(project)}</span>
+          <span className={project.title || project.provisionalTitle !== undefined ? 'name' : 'name untitled'} title={project.path}><ProjectTitle project={project} /></span>
           <ChevronDown size={13} />
         </button>
       )}
@@ -1263,7 +1263,7 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
                 draft.current = text;
               }}
               title={project.title}
-              folder={project.name}
+              fallbackTitle={project.provisionalTitle ?? project.name}
               onReference={reference}
               onPasteFiles={files => void addReferencesForMessage(() => window.studio.pathsOf(files).length
                 ? window.studio.addDroppedReferences(files) : window.studio.pasteReference(), files)}

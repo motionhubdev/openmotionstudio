@@ -19,7 +19,7 @@ import { CHECKLIST, HOUSE_RULES, LESSONS, PLAYBOOK_MD, chapterOf, editRule, PLAY
 import { EPISODE_AV, PLACEHOLDER_TAG, isPlaceholder, mediaImports, missingMedia } from './film/series';
 import { ffmpegPath, runFfmpeg } from './media';
 import { CARRIED_PLAYBOOK, type PackedKind, packedFiles, tarOf, unpackedFiles } from './oms-file';
-import { COVER, STATE_DIR, createInWorkspace, originFile, projectAt, projectPlaybook, readTitle, requireEmpty } from './project';
+import { COVER, STATE_DIR, createInWorkspace, originFile, projectAt, projectPlaybook, readTitle, requireEmpty, titled } from './project';
 import type { ToolContext } from './agent/tools';
 import type { MessageValues } from '../shared/i18n';
 import type { Approval, ApprovalAnswer, FormChanges, LessonDecision, LibraryProject, Project, ProjectOrigin, Playbook, PlaybookDraftView, PlaybookFrom, PlaybookNeed, PlaybookOrigin, PlaybookSource, PlaybookStatus, PlaybookTexts, ShareChoice, ChecklistItem } from '../shared/api';
@@ -1062,6 +1062,13 @@ export async function revertPlaybook(folder: string, version: number, library = 
   return playbook;
 }
 
+/** A built-in's editable copy may have been renamed. Use that same copy for both naming and contents. */
+async function filmSource(source: PlaybookSource, library: string): Promise<PlaybookSource> {
+  if (!('from' in source)) return source;
+  const copy = (await listPlaybooks(library)).find(t => t.origin.from === 'builtin' && t.origin.id === source.id);
+  return copy ? { folder: copy.folder } : source;
+}
+
 /**
  * Makes a new project in `dir` from a playbook: its files, and the record of the playbook it is made from, whose
  * PLAYBOOK.md every agent reads from the playbook's folder. The folder is empty or new, or (`made`) one the Studio has just made a project in, holding only its state.
@@ -1070,11 +1077,8 @@ export async function newFromPlaybook(source: PlaybookSource, dir: string, libra
   if (!made) await requireEmpty(dir);
   // A film's playbook is always one in My playbooks: a built-in one is copied there the first time, and every later
   // film reads the copy, so what the person changes in it reaches every film made from it.
-  if ('from' in source) {
-    const { id } = source;
-    const copy = (await listPlaybooks(library)).find((t) => t.origin.from === 'builtin' && t.origin.id === id);
-    source = { folder: copy?.folder ?? (await materialise((await playbookAt(source, library)).playbook, library, projectName(dir))) };
-  }
+  source = await filmSource(source, library);
+  if ('from' in source) source = { folder: await materialise((await playbookAt(source, library)).playbook, library, projectName(dir)) };
   const { folder, playbook } = await playbookAt(source, library);
   await mkdir(dir, { recursive: true });
   await cp(join(folder, 'files'), dir, { recursive: true, verbatimSymlinks: true }).catch((error: NodeJS.ErrnoException) => {
@@ -1514,11 +1518,11 @@ export async function startFromFilm(
  * playbook and the day, its title left to the film (docs/prd/film-titles.md).
  */
 export async function playbookInWorkspace(workspace: string, source: PlaybookSource, library = playbookLibrary()): Promise<Project> {
+  source = await filmSource(source, library);
   const { playbook } = await playbookAt(source, library);
-  const name = `${playbook.name} ${today()}`;
-  const project = await createInWorkspace(workspace, name.replace(/[\\/:*?"<>|]/g, ' '));
+  const project = await createInWorkspace(workspace, { playbook: playbook.name });
   await newFromPlaybook(source, project.path, library, true);
-  return projectAt(project.path);
+  return titled(projectAt(project.path));
 }
 
 /** How a playbook travels (ADR 0048, 0050): a gzipped tar packed as a film file is, of its playbook.json, PLAYBOOK.md, cover.jpg and files/. */
@@ -1849,4 +1853,3 @@ export function playbookWriters(
     },
   };
 }
-

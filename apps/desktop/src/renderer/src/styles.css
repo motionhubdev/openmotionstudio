@@ -1084,8 +1084,19 @@ input[type='radio'] {
   cursor: pointer;
 }
 .project-switcher-button:hover { background: var(--s2); }
-/* A film without a title goes by its folder's name, muted. */
+/* Older projects without working titles go by their folder names. */
 .project-switcher-button .untitled { color: var(--muted); }
+.untitled-badge {
+  display: inline-block;
+  vertical-align: middle;
+  padding: 1px 5px;
+  border-radius: var(--r-control);
+  color: var(--muted);
+  background: var(--s2);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+}
 .project-menu { left: 0; right: auto; width: 340px; max-height: 70vh; overflow-y: auto; }
 
 /* The title being renamed, in place, as wide as the title was. */

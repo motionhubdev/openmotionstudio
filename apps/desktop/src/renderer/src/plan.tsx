@@ -106,7 +106,7 @@ export function TitleMarker({ item, current, onError }: { item: Extract<ChatItem
  * proposed, or edited first), or the film's title kept. Answered, it folds to what was chosen; a title used from it can
  * be changed back while it is still the film's.
  */
-export function TitleCard({ item, current, folder, onError }: { item: Extract<ChatItem, { kind: 'title-proposal' }>; current: string | undefined; folder: string; onError(error: unknown): void }) {
+export function TitleCard({ item, current, fallbackTitle, onError }: { item: Extract<ChatItem, { kind: 'title-proposal' }>; current: string | undefined; fallbackTitle: string; onError(error: unknown): void }) {
   const { t: tr } = usePreferences();
   const [pick, setPick] = useState(item.titles[0] ?? '');
   /** The title being edited before it is used, while it is. */
@@ -168,7 +168,7 @@ export function TitleCard({ item, current, folder, onError }: { item: Extract<Ch
         </div>
       )}
       {item.why && <p className="approval-reason">{item.why}</p>}
-      <small>{current === undefined ? tr('Now untitled, shown as {0}', { 0: folder }) : tr('Now: {0}', { 0: current })}</small>
+      <small>{current === undefined && fallbackTitle ? tr('Now untitled, shown as {0}', { 0: fallbackTitle }) : tr('Now: {0}', { 0: current ?? tr('Untitled') })}</small>
       <div className="ask-options">
         {editing !== null ? (
           <>
