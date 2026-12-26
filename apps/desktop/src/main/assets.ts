@@ -1,12 +1,14 @@
 // Local, creator-supplied images, videos, fonts and sounds. Paths entering this module come only from
 // the native picker, a drop or a paste (a pasted picture's bytes from the main process's own clipboard); the renderer can name only an asset already listed by the app.
 import { readdir, realpath, rename, stat } from 'node:fs/promises';
-import { basename, dirname, extname, join, relative } from 'node:path';
-import { MAX_ASSET_BYTES, type Asset } from '../shared/api';
+import { dirname, extname, join, relative } from 'node:path';
+import type { Asset } from '../shared/api';
 import { writablePath } from './agent/tools';
 import { folderName, projectSource } from './project';
 import { assetKind as kind } from '../shared/asset-kinds';
 import { checkReferenceFiles, importMediaFiles, movedMedia } from './references';
+import type { WebContents } from 'electron';
+import { withMediaChoices } from './media-import';
 export { ASSET_EXTENSIONS } from '../shared/asset-kinds';
 export async function mediaFiles(dir: string): Promise<Asset[]> {
   const assets: Asset[] = [];
@@ -92,22 +94,16 @@ export async function trashAsset(dir: string, path: unknown, trash: (file: strin
   return projectAssets(dir);
 }
 
-/** Validate the full selection, sharing the reference video's size, duration and decodability checks. */
-export async function checkAssetFiles(paths: string[], ffmpeg: string): Promise<void> {
-  for (const path of paths) {
-    const type = kind(path);
-    if (!type) throw new Error(`${basename(path)} is not a video, image, font or sound the Studio takes.`);
-    if (type === 'clip') {
-      await checkReferenceFiles(ffmpeg, [path]);
-      continue;
-    }
-    const info = await stat(path);
-    if (!info.isFile() || info.size > MAX_ASSET_BYTES) throw new Error(`${basename(path)} must be a file smaller than 50 MB.`);
-  }
+export async function importAssets(dir: string, paths: string[], ffmpeg: string, sender?: WebContents): Promise<{ assets: Asset[]; taken: string[] }> {
+  // The library has no composer attachment count limit. Probe sequentially, not one process per file at once.
+  const checked = [];
+  for (const path of paths) checked.push(...await checkReferenceFiles(ffmpeg, [path]));
+  if (sender) return withMediaChoices(sender, ffmpeg, checked, files => installAssets(dir, files.map(file => file.path as string)));
+  return installAssets(dir, paths);
 }
 
-export async function importAssets(dir: string, paths: string[], ffmpeg: string): Promise<{ assets: Asset[]; taken: string[] }> {
-  await checkAssetFiles(paths, ffmpeg);
+async function installAssets(dir: string, paths: string[]) {
+  if (!paths.length) return { assets: await projectAssets(dir), taken: [] };
   await writablePath(dir, 'media');
   const taken = await importMediaFiles(dir, paths);
   return { assets: await projectAssets(dir), taken };

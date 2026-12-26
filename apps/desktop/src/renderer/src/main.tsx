@@ -5,6 +5,7 @@ import '@fontsource/jetbrains-mono/500.css';
 import { Component, StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './app';
+import { MediaImports } from './media-import';
 import { Tooltips } from './tooltip';
 import { silence } from './preview';
 import './styles.css';
@@ -46,6 +47,7 @@ createRoot(document.getElementById('root')!).render(
     <PreferencesProvider>
     <WorkspaceBoundary>
       <App />
+      <MediaImports />
     </WorkspaceBoundary>
     <Tooltips />
     </PreferencesProvider>

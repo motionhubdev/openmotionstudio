@@ -25,6 +25,7 @@ import { askCatalogue } from './models/catalogue';
 import { providers, studioTranslator } from './providers';
 import { answerNextSave, renamedExport, createWorkspace, ffmpegPath, onAgentsChanged, saveAgent, type WorkspaceHost } from './workspace';
 import { addCheckedReferences, addReferences, checkReferenceFiles, findReference, REFERENCE_FILE_EXTENSIONS, referenceList } from './references';
+import { respondMediaImport, withMediaChoices } from './media-import';
 import { usageFile } from './usage';
 import { WebContentsView } from 'electron';
 import { log, logFailure } from './log';
@@ -942,6 +943,7 @@ if (!primary) {
         if (quitting || !workspace || event.senderFrame !== event.sender.mainFrame) throw new Error('This view cannot call the Studio.');
         const entry = [...editors.values()].find(e => e.view.webContents.id === event.sender.id);
         if (channel === CHANNELS.updateStatus) return updates.state;
+        if (channel === CHANNELS.respondMediaImport) return respondMediaImport(event.sender, args[0], args[1]);
         if (channel === CHANNELS.installUpdate) return await installUpdate();
         if (installingUpdate) throw new Error('An update restart is in progress.');
         if (channel === CHANNELS.checkForUpdates) return updates.check();
@@ -1066,11 +1068,18 @@ if (!primary) {
             // Validate the entire batch before creating a project, including clipboard images without paths.
             const checked = files.length ? await checkReferenceFiles(ffmpegPath(), files.map((file: string | Uint8Array) =>
               typeof file === 'string' ? file : Buffer.from(file.buffer, file.byteOffset, file.byteLength))) : [];
-            project = await createInWorkspace((await workspaceSettings()).path, { brief: brief?.text });
-            await startFilm(project.path);
-            if (brief && checked.length) {
-              brief.references = (await addCheckedReferences(project.path, ffmpegPath(), checked)).references;
-            }
+            const result = await withMediaChoices(event.sender, ffmpegPath(), checked, async selected => {
+              // Never submit a brief with every attachment cancelled.
+              if (checked.length && !selected.length) return null;
+              const created = await createInWorkspace((await workspaceSettings()).path, { brief: brief?.text });
+              await startFilm(created.path);
+              if (brief && selected.length) {
+                brief.references = (await addCheckedReferences(created.path, ffmpegPath(), selected)).references;
+              }
+              return created;
+            });
+            if (!result) return;
+            project = result;
             // The agent picked under Home's prompt is the project's from its first message, the brief's.
             if (agent) {
               await saveAgent(project.path, { kind: agent, items: [] });

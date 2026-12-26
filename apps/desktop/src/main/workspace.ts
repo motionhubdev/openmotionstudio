@@ -92,7 +92,8 @@ import { checkCloneInput, cloneHeld, importSample, readSamples, recordSample, re
 import { agentPlugin, agentPlugins, mcpPlugin, pluginMark, transcribers, voicePlugin, voicePlugins } from './plugins/registry';
 import { pluginInstalls } from './plugins/installs';
 import { ASSET_EXTENSIONS, importAssets, projectAssets, renameAsset, trashAsset } from './assets';
-import { REFERENCE_FILE_EXTENSIONS, pasteReference, addReferences, referenceFile, referenceList, removeReference, removeReferences, setReferenceOffset, showReference } from './references';
+import { REFERENCE_FILE_EXTENSIONS, pasteReference, addCheckedReferences, checkReferenceFiles, referenceFile, referenceList, removeReference, removeReferences, setReferenceOffset, showReference } from './references';
+import { withMediaChoices } from './media-import';
 import { openProjectFile, projectFiles, projectFileToShow, readProjectFile } from './files';
 import { type EarlierFilm, builtinFolder, carriedPlaybook, peekPlaybook, decidePlaybookLesson, editFilmRule, filmChecklist, revertPlaybook, setPlaybookExample, sharing, writeChecklist, earlierFilms, exampleSource, filesStamp, filmPlaybook, readPlaybookFile, startFromFilm, writePlaybookChapter, writePlaybookCover, OMP_EXTENSION, OMP_MOST, builtinPlaybooks, installPlaybook, listPlaybooks, packPlaybook, projectPlaybook, replacedByUpdate, savePlaybook, draftFor, formChanges, takeForm, playbookLibrary, playbookSource, playbookTexts, tooNew, updateFromBuiltin, coverFromFilm, playbookStatus, playbookWriters, undoPlaybookRule } from './playbooks';
 import { catalogListing, downloadPlaybook, knownCatalog, playbookCatalog } from './playbook-catalog';
@@ -2228,14 +2229,14 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
           paths = chosen.filePaths;
         } else paths = droppedPaths(files);
         if (open !== state) throw new Error('The project was closed.');
-        return await importAssets(state.project.path, paths, ffmpegPath());
+        return await importAssets(state.project.path, paths, ffmpegPath(), event.sender);
       } finally {
         if (working === controller) working = null;
       }
     });
     // All composer inputs start as references, not film assets.
     handle(CHANNELS.references, () => referenceList(requireOpen().project.path));
-    const takeReferences = async (pick: () => Promise<string[] | Buffer | null>) => {
+    const takeReferences = async (sender: WebContents, pick: () => Promise<string[] | Buffer | null>) => {
       const state = requireOpen();
       if (addingReferences || (working && working !== talking) || exporting) throw new Error('Finish the current task before adding a reference.');
       addingReferences = true;
@@ -2245,13 +2246,17 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         if (open !== state) throw new Error('The project was closed.');
         if (Buffer.isBuffer(paths)) return await pasteReference(state.project.path, paths);
         if (paths.length > BRIEF_FILES) throw new Error(`Add up to ${BRIEF_FILES} files from your computer.`);
-        return await addReferences(state.project.path, ffmpegPath(), paths);
+        const bin = ffmpegPath();
+        return await withMediaChoices(sender, bin, await checkReferenceFiles(bin, paths), files => {
+          if (open !== state) throw new Error('The project was closed.');
+          return addCheckedReferences(state.project.path, bin, files);
+        });
       } finally {
         addingReferences = false;
       }
     };
     handle(CHANNELS.addReferences, (event) =>
-      takeReferences(async () => {
+      takeReferences(event.sender, async () => {
         const window = host.window?.() ?? BrowserWindow.fromWebContents(event.sender);
         const options: OpenDialogOptions = {
           title: (await studioTranslator())('Reference videos, images, fonts and sounds'),
@@ -2262,7 +2267,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
         return chosen.canceled ? null : chosen.filePaths;
       }),
     );
-    handle(CHANNELS.addDroppedReferences, (_event, paths: unknown) => takeReferences(async () => droppedPaths(paths)));
+    handle(CHANNELS.addDroppedReferences, (event, paths: unknown) => takeReferences(event.sender, async () => droppedPaths(paths)));
     handle(CHANNELS.showReference, (_event, id: unknown) => showReference(requireOpen().project.path, id));
     handle(CHANNELS.setReferenceOffset, (_event, id: unknown, seconds: unknown) => setReferenceOffset(requireOpen().project.path, id, seconds));
     handle(CHANNELS.removeReference, (_event, id: unknown) => {
@@ -2293,7 +2298,7 @@ export function createWorkspace(host: WorkspaceHost, changed: () => void = () =>
       if (working || exporting) throw new Error('Finish the current task before removing a file.');
       return trashAsset(state.project.path, path, (file) => shell.trashItem(file));
     });
-    handle(CHANNELS.pasteReference, () => takeReferences(async () => {
+    handle(CHANNELS.pasteReference, (event) => takeReferences(event.sender, async () => {
       const item = (await clipboard.read()).find((entry) => entry.types.includes('image/png'));
       if (!item) throw new Error('The clipboard holds no picture to paste.');
       const picture = await item.getType('image/png');

@@ -3,6 +3,22 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-26 — Show the file drop destination across the editor
+
+- **What:** External file drags show an editor-wide overlay with a centered card for the current drop destination.
+- **Why:** A small bottom hint was easy to miss when moving between the preview, assets and chat.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** Project editor.
+
+## 2026-12-26 — Choose how to import long media
+
+- **What:** Composer and library imports, including drops, offer full audio or video, a local first-ten-minute copy, or skip. Review a batch together and retry or cancel a trim without changing the source.
+- **Why:** Long recordings no longer need an external editor before import.
+- **Breaking:** None.
+- **Upgrade:** Nothing.
+- **Refs:** [Creator workflow](docs/tech/creator-workflow.md).
+
 ## 2026-12-26 — Give new films stable folders and working titles
 
 - **What:** New films get a local date and sequence number after `OMS` or the cleaned playbook name. Home and the editor mark working titles as Untitled until the person confirms a name. The first title proposal can refine that working title once.

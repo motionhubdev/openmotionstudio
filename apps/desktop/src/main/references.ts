@@ -109,10 +109,21 @@ const run = (ffmpeg: string, args: string[], timeout: number): Promise<string> =
     }),
   );
 
+export const mediaInput = (kind: 'clip' | 'audio', file: string) => [
+  '-protocol_whitelist', 'file,pipe', '-format_whitelist',
+  kind === 'clip' ? 'mov,mp4,m4a,3gp,3g2,mj2,matroska,webm' : 'mp3,wav,mov,mp4,m4a,3gp,3g2,mj2,ogg', '-i', file,
+];
+
+/** A stream header alone isn't evidence of a usable file when the duration is missing. */
+async function readableFrame(ffmpeg: string, input: string[], stream: 'V' | 'a') {
+  const said = await run(ffmpeg, ['-v', 'error', ...input, '-map', `0:${stream}:0`, '-frames', '1', '-f', 'framecrc', 'pipe:2'], 30_000);
+  return /^0,\s*\S+,/m.test(said);
+}
+
 /** What ffmpeg says of a video: its length, picture size, rate and whether it has sound; null when it is none. */
 export async function probeVideo(ffmpeg: string, file: string): Promise<Pick<ReferenceVideo, 'seconds' | 'width' | 'height' | 'fps' | 'audio'> | null> {
   // A project can disguise a playlist as a clip. Only probe the supported containers, not external inputs.
-  const input = ['-protocol_whitelist', 'file,pipe', '-format_whitelist', 'mov,mp4,m4a,3gp,3g2,mj2,matroska,webm', '-i', file];
+  const input = mediaInput('clip', file);
   const said = await run(ffmpeg, input, 30_000);
   // the picture's stream, not a cover picture an MP4 or MOV may carry as a video stream of its own
   const line = said.split('\n').find((l) => /Stream #.*Video:/.test(l) && !l.includes('(attached pic)'));
@@ -123,10 +134,10 @@ export async function probeVideo(ffmpeg: string, file: string): Promise<Pick<Ref
   const seconds =
     hms(/Duration: (\d+):(\d+):(\d+(?:\.\d+)?)/.exec(said)) ??
     hms([...(await run(ffmpeg, [...input, '-map', '0:v:0', '-c', 'copy', '-f', 'null', '-'], 120_000)).matchAll(/time=(\d+):(\d+):(\d+(?:\.\d+)?)/g)].at(-1));
-  if (seconds === null || !(seconds > 0)) return null;
+  if (!seconds && !await readableFrame(ffmpeg, input, 'V')) return null;
   const fps = /([\d.]+) fps/.exec(line) ?? /([\d.]+) tbr/.exec(line);
   return {
-    seconds,
+    seconds: seconds ?? 0,
     width: Number(video[1]),
     height: Number(video[2]),
     fps: fps ? Math.round(Number(fps[1]) * 100) / 100 : 30,
@@ -195,10 +206,12 @@ export async function checkReferenceFiles(ffmpeg: string, paths: (string | Buffe
         throw new Error('The pasted picture is not a PNG.');
       let seconds = 0;
       if (kind === 'audio' && typeof path === 'string') {
-        const said = await run(ffmpeg, ['-protocol_whitelist', 'file,pipe', '-format_whitelist', 'mp3,wav,mov,mp4,m4a,3gp,3g2,mj2,ogg', '-i', path], 30_000);
+        const input = mediaInput('audio', path);
+        const said = await run(ffmpeg, input, 30_000);
         const time = /Duration: (\d+):(\d+):(\d+(?:\.\d+)?)/.exec(said);
         if (time) seconds = Number(time[1]) * 3600 + Number(time[2]) * 60 + Number(time[3]);
-        if (!seconds || !/Stream #[^\n]*Audio:/.test(said)) throw new Error(name + ' is not a sound the Studio can read.');
+        if (!/Stream #[^\n]*Audio:/.test(said) || (!seconds && !await readableFrame(ffmpeg, input, 'a')))
+          throw new Error(name + ' is not a sound the Studio can read.');
       }
       checked.push({ path, name, bytes, kind, probed: { seconds, width: 0, height: 0, fps: 0, audio: kind === 'audio' } });
       continue;
@@ -206,7 +219,6 @@ export async function checkReferenceFiles(ffmpeg: string, paths: (string | Buffe
     if (bytes > MAX_REFERENCE_BYTES) throw new Error(name + ' is larger than 2 GB.');
     const probed = await probeVideo(ffmpeg, path as string);
     if (!probed) throw new Error(name + ' is not a video the Studio can read.');
-    if (probed.seconds > MAX_REFERENCE_SECONDS) throw new Error(name + ' is longer than 10 minutes: cut the part you want to study first.');
     checked.push({ path, name, bytes, kind, probed });
   }
   return checked;

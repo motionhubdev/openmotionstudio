@@ -1090,6 +1090,12 @@ export const EXPORT_STEPS = {
 export type ExportKind = keyof typeof EXPORT_STEPS;
 export type ExportStep = (typeof EXPORT_STEPS)[ExportKind][number];
 
+export type MediaChoice = 'full' | 'trim' | 'skip';
+export type MediaImportEvent =
+  | { id: string; type: 'choose'; files: { name: string; seconds: number; bytes: number }[]; error?: string }
+  | { id: string; type: 'progress'; name: string; percent: number; trimming: boolean }
+  | { id: string; type: 'done' };
+
 /** How a running export is getting on (onExportProgress). */
 export interface ExportProgress {
   /** An MP4 of the film, or the project as a film file. */
@@ -1628,6 +1634,8 @@ export interface StudioApi {
   /** Updates one of My playbooks to the newer version its source offers, once the person agrees to what it replaces. */
   updatePlaybookFrom(folder: string): Promise<Playbook | null>;
   projectAssets(): Promise<Asset[]>;
+  onMediaImport(listener: (event: MediaImportEvent) => void): () => void;
+  respondMediaImport(id: string, choices: MediaChoice[]): Promise<void>;
   /** Pick files or take a native drop. `taken` gives the actual project paths in input order. */
   importAssets(files?: File[]): Promise<{ assets: Asset[]; taken: string[] }>;
   /** The open project's files for the code view: everything but its dot folders and node_modules, then the managed .oms/jobs/. */
@@ -1984,6 +1992,7 @@ export const CHANNELS = {
   undoRule: 'playbooks:undo-rule',
   projectAssets: 'assets:list',
   importAssets: 'assets:import',
+  respondMediaImport: 'assets:respond-import',
   references: 'references:list',
   addReferences: 'references:add',
   addDroppedReferences: 'references:add-dropped',
@@ -2117,6 +2126,7 @@ export const EVENTS = {
   project: 'project:changed',
   build: 'film:built',
   exportProgress: 'film:export-progress',
+  mediaImport: 'assets:import-progress',
   voiceProgress: 'film:voice-progress',
   agent: 'agent:event',
   preferences: 'preferences:changed',

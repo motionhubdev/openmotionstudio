@@ -63,6 +63,8 @@ const api: StudioApi = {
   setPlaybookCover: (folder, from) => ipcRenderer.invoke(CHANNELS.setPlaybookCover, folder, from),
   undoRule: (folder, rule) => ipcRenderer.invoke(CHANNELS.undoRule, folder, rule),
   projectAssets: () => ipcRenderer.invoke(CHANNELS.projectAssets),
+  onMediaImport: (listener) => subscribe(EVENTS.mediaImport, listener),
+  respondMediaImport: (id, choices) => ipcRenderer.invoke(CHANNELS.respondMediaImport, id, choices),
   importAssets: (files) => ipcRenderer.invoke(CHANNELS.importAssets, files === undefined ? undefined : [...files].map(file => webUtils.getPathForFile(file))),
   projectFiles: () => ipcRenderer.invoke(CHANNELS.projectFiles),
   readProjectFile: (path) => ipcRenderer.invoke(CHANNELS.readProjectFile, path),

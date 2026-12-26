@@ -559,12 +559,12 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
       `Generate narration for this film. ${voice ? `Use my selected voice ${JSON.stringify(voice)}; do not choose a different voice.` : 'Choose a suitable voice from my configured voice providers, matching the script’s language and tone.'} Keep the existing script, adding narration lines only if needed. Apply the voice, generate the speech and check the result.`,
     );
   }
-  const [fileDrop, setFileDrop] = useState(false);
+  const [fileDrop, setFileDrop] = useState<'assets' | 'picture' | 'reference' | null>(null);
   const [addingFiles, setAddingFiles] = useState<string[] | null>(null);
   const dropBlocked = importing || progress !== null;
   useEffect(() => {
     if (!fileDrop) return;
-    const cancel = () => setFileDrop(false);
+    const cancel = () => setFileDrop(null);
     window.addEventListener('blur', cancel);
     window.addEventListener('dragend', cancel);
     return () => {
@@ -572,12 +572,17 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
       window.removeEventListener('dragend', cancel);
     };
   }, [fileDrop]);
-  const assetDestination = (target: EventTarget) => target instanceof Element && !!target.closest('.assets-panel, .picture, .asset-import');
+  const destination = (target: EventTarget) => {
+    if (target instanceof Element && target.closest('.assets-panel, .asset-import')) return 'assets';
+    if (target instanceof Element && target.closest('.picture')) return 'picture';
+    return 'reference';
+  };
+  const blocked = dropBlocked || (fileDrop === 'assets' && busy) || (fileDrop === 'picture' && !build?.ok);
   function overFiles(event: DragEvent<HTMLElement>) {
     if (!project.film || !event.dataTransfer.types.includes('Files')) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = dropBlocked ? 'none' : 'copy';
-    setFileDrop(!assetDestination(event.target));
+    setFileDrop(destination(event.target));
   }
   const [assetCount, setAssetCount] = useState(0);
 
@@ -1084,25 +1089,27 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
   return (
     <main className="project" onDragEnterCapture={overFiles} onDragOverCapture={overFiles}
       onDragLeave={event => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFileDrop(false);
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFileDrop(null);
       }}
       onDropCapture={event => {
-        setFileDrop(false);
+        setFileDrop(null);
         if (!project.film || !event.dataTransfer.files.length) return;
         event.preventDefault();
         const files = [...event.dataTransfer.files];
-        if (assetDestination(event.target)) {
+        if (destination(event.target) !== 'reference') {
           if (event.target instanceof Element && event.target.closest('.asset-import')) assetPanel.current?.importFiles(files);
           return;
         }
         event.stopPropagation();
         void addReferencesForMessage(() => window.studio.addDroppedReferences(files), files);
       }}>
-      {fileDrop && <div className="project-drop" role="status" data-blocked={dropBlocked}>
+      {fileDrop && <div className="project-drop" role="status" data-blocked={blocked} data-target={fileDrop}>
         <div>
-          {dropBlocked ? <CircleAlert size={36} /> : <FilePlus2 size={36} strokeWidth={1.6} />}
-          <strong>{dropBlocked ? tr('Wait for the current task to finish') : tr('Drop to attach reference files')}</strong>
-          {!dropBlocked && <span>{tr('Videos, images, audio and fonts')}</span>}
+          {blocked ? <CircleAlert size={44} /> : <FilePlus2 size={44} strokeWidth={1.6} />}
+          <strong>{blocked ? tr('Wait for the current task to finish')
+            : fileDrop === 'assets' ? tr('Drop to import into this project')
+            : fileDrop === 'picture' ? tr('Import and mark this position') : tr('Drop to attach reference files')}</strong>
+          {!blocked && <span>{tr('Videos, images, audio and fonts')}</span>}
         </div>
       </div>}
       <header className="topbar">

@@ -1,6 +1,6 @@
 # The creator's workflow
 
-> **Status:** Current · **Updated:** 2026-12-24
+> **Status:** Current · **Updated:** 2026-12-26
 
 How a creator explores a film, points at a change, checks the result and returns to earlier source.
 
@@ -71,7 +71,7 @@ A file's creation time supplies the recent order, not an inferred time of first 
   files; the main process checks the files, keeps the originals and returns the project paths it took. A regular
   file directly in `media/` with identical contents and the same extension is reused even under a different name.
   A name collision with different contents gets a numbered suffix, never an overwrite.
-  Video (MP4, MOV, WebM, M4V) must pass the video probe and be at most 10 minutes and 2 GB. Images, sound and fonts
+  Video (MP4, MOV, WebM, M4V) must pass the video probe and be at most 2 GB. Images, sound and fonts
   have a 50 MB limit per file. Previewing a font never installs it. A video's own player can seek by byte range.
   Audio previews use the timeline's `soundPeaks`, which covers at most the first 30 minutes.
 - **Use in a request.** Choose one or more files, use @ or drag an asset into chat to attach project-relative paths
@@ -92,7 +92,9 @@ A file's creation time supplies the recent order, not an inferred time of first 
 
 ## Reference files
 
-Home and project chat keep external files as **references**. Picking, pasting and dropping share the same intake rules for video, images, fonts and sound. The assistant studies a reference by default and uses [use_reference](reference-remake.md) only for source material the person wants in the film. The original stays in the reference library. For video, the Studio probes it with the shipped ffmpeg, refuses one over 10 minutes, over 2 GB, one ffmpeg cannot read and an eleventh,
+Home, project chat and the asset library ask once per selection about audio and video longer than 10 minutes. Keep each file intact, trim a separate copy to the first 10 minutes locally, or skip it. A readable stream without a known duration can only be kept or skipped. Picking and dropping use the same choices.
+
+Home and project chat keep external files as **references**. Picking, pasting and dropping share the same intake rules for video, images, fonts and sound. The assistant studies a reference by default and uses [use_reference](reference-remake.md) only for source material the person wants in the film. The selected version stays in the reference library. For video, the Studio probes it with the shipped ffmpeg, refuses one over 2 GB, one ffmpeg cannot read and an eleventh,
 copies it while hashing into `.oms/references/<first 16 hex of its SHA-256>.<ext>` (the same file is taken
 once), finds its cuts once (ffmpeg's scene score over a 320-wide copy) and lists it in
 `.oms/references.json`, written whole and moved in place. The new ones join the next message as references

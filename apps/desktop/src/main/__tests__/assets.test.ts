@@ -1,4 +1,8 @@
 import ffmpeg from 'ffmpeg-static';
+import { EventEmitter } from 'node:events';
+import type { WebContents } from 'electron';
+import type { MediaImportEvent } from '../../shared/api';
+import { respondMediaImport } from '../media-import';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { addReferences, referenceList } from '../references';
@@ -6,7 +10,7 @@ import { mkdtemp, readFile, mkdir, writeFile, rm, symlink } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { checkAssetFiles, importAssets, projectAssets, renameAsset, trashAsset } from '../assets';
+import { importAssets, projectAssets, renameAsset, trashAsset } from '../assets';
 vi.mock('electron', () => ({}));
 let root: string;
 beforeEach(async () => {
@@ -33,10 +37,8 @@ it("refuses a file it does not take before writing any", async () => {
   const notes = join(root, 'source', 'notes.exe');
   await writeFile(logo, 'png');
   await writeFile(notes, 'exe');
-  await expect(checkAssetFiles([logo], ffmpeg!)).resolves.toBeUndefined();
-  await expect(checkAssetFiles([logo, notes], ffmpeg!)).rejects.toThrow('notes.exe is not a video, image, font or sound');
-  await expect(checkAssetFiles([join(root, 'source', 'gone.png')], ffmpeg!)).rejects.toThrow();
-  await expect(importAssets(join(root, 'project'), [logo, notes], ffmpeg!)).rejects.toThrow('notes.exe');
+  await expect(importAssets(join(root, 'project'), [join(root, 'source', 'gone.png')], ffmpeg!)).rejects.toThrow();
+  await expect(importAssets(join(root, 'project'), [logo, notes], ffmpeg!)).rejects.toThrow('notes.exe is not a video, image, font or sound');
   expect(await projectAssets(join(root, 'project'))).toEqual([]);
 });
 it('does not follow a symlink out of the project', async () => {
@@ -51,10 +53,37 @@ it('rejects unsupported files before importing any selection', async () => {
   await expect(importAssets(dir, [image, join(root, 'source', 'bad.exe')], ffmpeg!)).rejects.toThrow('the Studio takes');
   expect(await projectAssets(dir)).toEqual([]);
 });
+it('asks once for long files only and preserves the batch order across trim, skip and full import', async () => {
+  const dir = join(root, 'project');
+  const paths = [599, 600, 601, 602, 603].map(seconds => join(root, 'source', `${seconds}.wav`));
+  for (const [i, path] of paths.entries()) {
+    await promisify(execFile)(ffmpeg!, ['-f', 'lavfi', '-i', `anullsrc=r=8000:cl=mono:d=${599 + i}`, path]);
+  }
+  const events: MediaImportEvent[] = [];
+  const sender = Object.assign(new EventEmitter(), {
+    isDestroyed: () => false,
+    send(_channel: string, event: MediaImportEvent) {
+      events.push(event);
+      if (event.type !== 'choose') return;
+      expect(event.error).toBeUndefined();
+      expect(event.files.map(file => file.seconds)).toEqual([601, 602, 603]);
+      respondMediaImport({} as WebContents, event.id, []);
+      respondMediaImport(sender, event.id, ['trim', 'skip', 'full']);
+    },
+  }) as unknown as WebContents;
+  const { taken } = await importAssets(dir, paths, ffmpeg!, sender);
+  // The trimmed silence has the same content as the original 600s file and can be deduplicated.
+  expect(taken.slice(0, 2)).toEqual(['media/599.wav', 'media/600.wav']);
+  expect(taken[2]).toMatch(/^media\/(600|601_0-10min)\.wav$/);
+  expect(taken.slice(3)).toEqual(['media/603.wav']);
+  expect(events.filter(event => event.type === 'choose')).toHaveLength(1);
+  expect(events.at(-1)?.type).toBe('done');
+}, 30_000);
+
 it('takes music and sound effects beside images and fonts', async () => {
   const dir = join(root, 'project');
   const files = ['bed.mp3', 'hit.WAV', 'voice.m4a', 'loop.ogg'].map((name) => join(root, 'source', name));
-  for (const file of files) await writeFile(file, 'sound');
+  for (const file of files) await promisify(execFile)(ffmpeg!, ['-f', 'lavfi', '-i', 'anullsrc=d=0.1', file]);
   const { assets } = await importAssets(dir, files, ffmpeg!);
   expect(assets.map((a) => [a.path, a.kind])).toEqual([
     ['media/bed.mp3', 'audio'],
@@ -66,7 +95,8 @@ it('takes music and sound effects beside images and fonts', async () => {
 it('says a file is used when the film’s own code names its path', async () => {
   const dir = join(root, 'project');
   const files = ['logo.png', 'bed.mp3'].map((name) => join(root, 'source', name));
-  for (const file of files) await writeFile(file, file);
+  await writeFile(files[0]!, 'logo');
+  await promisify(execFile)(ffmpeg!, ['-f', 'lavfi', '-i', 'anullsrc=d=0.1', files[1]!]);
   await importAssets(dir, files, ffmpeg!);
   await writeFile(join(dir, 'film.tsx'), `const logo = 'media/logo.png';`);
   expect((await projectAssets(dir)).map((a) => [a.name, a.used])).toEqual([

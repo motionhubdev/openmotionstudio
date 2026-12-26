@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { MAX_REFERENCES, addReferences, pasteReference, copyReferenceToMedia, probeVideo, contactSheet, findReference, referenceList, referenceResponse, removeReference, removeReferences, setReferenceOffset, showReference, studyTimes } from '../references';
 import { STATE_IMPORT_ERROR, buildFilmOnce } from '../film/film';
+import { trimMedia } from '../trim-media';
 
 vi.mock('electron', () => ({}));
 
@@ -42,6 +43,35 @@ const project = async () => {
 };
 
 describe('adding references', () => {
+  it('persists full long clips and trims a separate playable copy without touching the source', async () => {
+    const dir = await project();
+    const source = join(root, '🌸 音乐.mp4');
+    const output = join(root, '🌸 音乐_0-10min.mp4');
+    await make(['-f', 'lavfi', '-i', 'color=s=32x32:r=2:d=602', '-f', 'lavfi', '-i', 'anullsrc=r=16000:cl=mono:d=602', source]);
+    const before = await readFile(source);
+    await addReferences(dir, ffmpeg, [source]);
+    expect((await referenceList(dir)).references[0]?.seconds).toBe(602);
+    const progress = vi.fn();
+    await trimMedia(ffmpeg, source, output, new AbortController().signal, progress);
+    expect(progress).toHaveBeenLastCalledWith(100);
+    expect(await probeVideo(ffmpeg, output)).toMatchObject({ seconds: 600, audio: true });
+    expect(await readFile(source)).toEqual(before);
+  }, 30_000);
+
+  it('trims audio alone, refuses overwrites and honors cancellation', async () => {
+    const source = join(root, 'long.wav');
+    const output = join(root, 'short.wav');
+    await make(['-f', 'lavfi', '-i', 'anullsrc=r=8000:cl=mono:d=610', source]);
+    const controller = new AbortController();
+    const trim = () => trimMedia(ffmpeg, source, output, controller.signal, vi.fn());
+    await trim();
+    const { references } = await addReferences(await project(), ffmpeg, [output]);
+    expect(references[0]?.seconds).toBe(600);
+    await expect(trim()).rejects.toMatchObject({ code: 'EEXIST' });
+    controller.abort();
+    await expect(trim()).rejects.toMatchObject({ name: 'AbortError' });
+  }, 30_000);
+
   it('keeps mixed inputs as references and copies only selected material, without overwrites or duplicate assets', async () => {
     const dir = await project();
     const png = join(root, 'brand.PNG');
