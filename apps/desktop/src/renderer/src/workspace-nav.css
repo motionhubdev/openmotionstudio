@@ -98,7 +98,6 @@
 .wn-menu .wn-all { margin-top: 5px; border-top: 1px solid var(--line); border-radius: 0; }
 .wn-menu button:disabled { opacity: .5; cursor: default; }
 .wn-menu small { margin-left: auto; }
-.wn-menu button:focus-visible { outline-offset: -2px; }
 
 .workspace-nav small {
   color: var(--muted);

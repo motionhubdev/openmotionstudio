@@ -307,6 +307,28 @@ require(${JSON.stringify(join(desktop, 'out/main/index.js'))});
   assert.equal(await js(editor,'document.documentElement.dataset.theme'),'light');
   await until(()=>has(editor,'.play:enabled'),'playable video');
   await shot(editor,'editor-light');
+  // Exercise Chromium's actual pseudo-classes even in a hidden window without desktop focus.
+  const devtools = editor.debugger;
+  devtools.attach();
+  try {
+    await devtools.sendCommand('DOM.enable');
+    await devtools.sendCommand('CSS.enable');
+    const {root} = await devtools.sendCommand('DOM.getDocument');
+    const force = async (selector, forcedPseudoClasses) => {
+      const {nodeId} = await devtools.sendCommand('DOM.querySelector',{nodeId:root.nodeId,selector});
+      await devtools.sendCommand('CSS.forcePseudoState',{nodeId,forcedPseudoClasses});
+    };
+    for (const [focused, hovered] of [['.film-check','.film-export'],['.film-export','.export-more'],['.export-more','.film-export']]) {
+      await force(focused,['focus','focus-visible']);
+      await force(hovered,['hover']);
+      const ring = await js(editor,'getComputedStyle(document.querySelector('+JSON.stringify(focused)+')).outlineWidth');
+      const offset = await js(editor,'getComputedStyle(document.querySelector('+JSON.stringify(focused)+')).outlineOffset');
+      assert(parseFloat(ring) >= 2 && parseFloat(offset) <= -parseFloat(ring), focused+' must keep the entire keyboard ring inside its edge');
+      await force(focused,[]);
+      await force(hovered,[]);
+    }
+  } finally { devtools.detach(); }
+  pass('keyboard focus survives hover on adjoining controls');
   await click(editor,'.project-switcher-button');
   await button(editor,'历史版本');
   await until(()=>visible('dialog[open] .version-timeline, dialog[open] .note'),'version history in a dialog');

@@ -94,8 +94,8 @@ face, edge or hover.
 - **Chip** (`.chip`): a suggestion or a filter, a pill on the line 26 high, `--s2` on hover, ink once chosen.
 
 Disabled is the same for all four: faded to 45% with no hand. Focus is one of two, both cobalt and quiet: a field's
-edge and halo, or, for everything else the keys reach, a 2 px `--focus-ring` 1 px outside it (inside a menu or a
-list, inside the row). Only over the film's ink is the ring white. A row in a list may also take `--s2`; nothing else
+edge and halo, or, for everything else the keys reach, a 2 px `--focus-ring` 1 px inside buttons and rows, outside other
+controls. A neighbour's hover must not cover it. On solid actions the ring follows the foreground; over dark film it is white. A row in a list may also take `--s2`; nothing else
 draws its own focus.
 
 ## Icons
