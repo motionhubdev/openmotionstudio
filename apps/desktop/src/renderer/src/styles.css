@@ -5256,6 +5256,8 @@ kbd {
   font-variant-numeric: tabular-nums;
 }
 
+/* Keep native file drags in the editor rather than handing them to the sandboxed film. */
+.project:has(> .project-drop) .stage iframe { pointer-events: none; }
 /* Let a file drag cross into the picture or asset library without the hint intercepting it. */
 .project-drop {
   position: fixed;

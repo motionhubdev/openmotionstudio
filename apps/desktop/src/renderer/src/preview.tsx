@@ -699,10 +699,11 @@ export function Stage({
     const asset = droppedAsset(event) ?? Array.from(event.dataTransfer.files);
     if (Array.isArray(asset) && !asset.length) return;
     event.preventDefault();
-    event.stopPropagation();
     setDropping(null);
     const p = point(event);
+    // Let the editor take external files as references when there is no usable mark position.
     if (!p || dropBlocked || !film) return;
+    event.stopPropagation();
     if (player.playing) player.tell({ type: 'oms:pause' });
     const w = 0.1;
     const h = Math.min(1, w * film.width / film.height);

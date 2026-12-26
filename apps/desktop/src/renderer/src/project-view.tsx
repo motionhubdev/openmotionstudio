@@ -577,12 +577,23 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
     if (target instanceof Element && target.closest('.picture')) return 'picture';
     return 'reference';
   };
-  const blocked = dropBlocked || (fileDrop === 'assets' && busy) || (fileDrop === 'picture' && !build?.ok);
+  const blocked = dropBlocked || (fileDrop === 'assets' && busy);
   function overFiles(event: DragEvent<HTMLElement>) {
     if (!project.film || !event.dataTransfer.types.includes('Files')) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = dropBlocked ? 'none' : 'copy';
-    setFileDrop(destination(event.target));
+    const target = destination(event.target);
+    if (target === 'picture' && busy) {
+      event.stopPropagation();
+      setFileDrop('reference');
+    } else if (target !== 'picture' || event.type === 'dragenter') setFileDrop(target);
+  }
+  function attachDroppedFiles(event: DragEvent<HTMLElement>) {
+    const files = [...event.dataTransfer.files];
+    if (!project.film || !files.length) return;
+    event.preventDefault();
+    event.stopPropagation();
+    void addReferencesForMessage(() => window.studio.addDroppedReferences(files), files);
   }
   const [assetCount, setAssetCount] = useState(0);
 
@@ -1088,6 +1099,12 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
 
   return (
     <main className="project" onDragEnterCapture={overFiles} onDragOverCapture={overFiles}
+      onDragOver={event => {
+        if (!project.film || !event.dataTransfer.types.includes('Files') || destination(event.target) !== 'picture') return;
+        // The player declines drops on the letterbox or when marking isn't available.
+        setFileDrop(event.dataTransfer.dropEffect === 'copy' ? 'picture' : 'reference');
+        event.dataTransfer.dropEffect = dropBlocked ? 'none' : 'copy';
+      }}
       onDragLeave={event => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFileDrop(null);
       }}
@@ -1095,13 +1112,12 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
         setFileDrop(null);
         if (!project.film || !event.dataTransfer.files.length) return;
         event.preventDefault();
-        const files = [...event.dataTransfer.files];
-        if (destination(event.target) !== 'reference') {
-          if (event.target instanceof Element && event.target.closest('.asset-import')) assetPanel.current?.importFiles(files);
-          return;
-        }
-        event.stopPropagation();
-        void addReferencesForMessage(() => window.studio.addDroppedReferences(files), files);
+        const target = destination(event.target);
+        if (target === 'reference' || (target === 'picture' && busy)) attachDroppedFiles(event);
+        else if (event.target instanceof Element && event.target.closest('.asset-import')) assetPanel.current?.importFiles([...event.dataTransfer.files]);
+      }}
+      onDrop={event => {
+        if (destination(event.target) === 'picture') attachDroppedFiles(event);
       }}>
       {fileDrop && <div className="project-drop" role="status" data-blocked={blocked} data-target={fileDrop}>
         <div>
