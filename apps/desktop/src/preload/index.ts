@@ -87,6 +87,8 @@ const api: StudioApi = {
   referencePeaks: (id) => ipcRenderer.invoke(CHANNELS.referencePeaks, id),
   reviewFilm: (recheck) => ipcRenderer.invoke(CHANNELS.reviewFilm, recheck === true),
   history: () => ipcRenderer.invoke(CHANNELS.history),
+  previewHistory: id => ipcRenderer.invoke(CHANNELS.previewHistory, id),
+  closeHistoryPreview: () => ipcRenderer.invoke(CHANNELS.closeHistoryPreview),
   restoreCheckpoint: (id) => ipcRenderer.invoke(CHANNELS.restoreCheckpoint, id),
   agents: (fresh) => ipcRenderer.invoke(CHANNELS.agents, fresh === true),
   useAgent: (kind) => ipcRenderer.invoke(CHANNELS.useAgent, kind),

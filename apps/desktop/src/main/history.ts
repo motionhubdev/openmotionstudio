@@ -6,7 +6,7 @@
 // string ever holds a turn's contents.
 import { createHash, randomUUID } from 'node:crypto';
 import { lstat, mkdir, open, readFile, readdir, rename, rm, unlink } from 'node:fs/promises';
-import { dirname, join, relative, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import type { Checkpoint } from '../shared/api';
 import { writablePath } from './agent/tools';
 import { STATE_DIR, inScratch } from './project';
@@ -16,6 +16,10 @@ type Change = { path: string; before: Buffer | null; after: Buffer | null };
 /** A change as History keeps it: each side named by the SHA-256 of its bytes, kept in `blobs/<digest>`. */
 type Recorded = { path: string; before: string | null; after: string | null };
 type Entry = Omit<Checkpoint, 'files'> & { changes: Recorded[] };
+
+function fileChange(path: string, from: string | null, to: string | null): Checkpoint['files'][number] {
+  return { path, kind: from === null ? 'added' : to === null ? 'removed' : 'modified' };
+}
 
 const DIGEST = /^[0-9a-f]{64}$/;
 
@@ -199,7 +203,6 @@ export class ProjectHistory {
     const folder = join(state, 'history');
     await refuseLink(folder, 'The checkpoint history');
     await refuseLink(join(folder, 'blobs'), 'The checkpoint history');
-    await mkdir(join(folder, 'blobs'), { recursive: true });
     return folder;
   }
 
@@ -230,6 +233,7 @@ export class ProjectHistory {
     if (bytes === null || digest === null) return null;
     if (await this.stored(digest)) return digest;
     const file = join(await this.folder(), 'blobs', digest);
+    await mkdir(dirname(file), { recursive: true });
     const temp = join(dirname(file), `.${randomUUID()}.tmp`);
     try {
       await writeNew(temp, bytes);
@@ -256,7 +260,7 @@ export class ProjectHistory {
       entries.some(
         (e) =>
           typeof e?.id !== 'string' ||
-          typeof e.label !== 'string' ||
+          typeof e.label !== 'string' || !Number.isFinite(Date.parse(e.createdAt)) ||
           !Array.isArray(e.changes) ||
           e.changes.some((c) => typeof c?.path !== 'string' || !side(c.before) || !side(c.after)),
       )
@@ -269,6 +273,7 @@ export class ProjectHistory {
   /** Replaces the list of entries in one rename, once the new list has been written and read back whole. */
   private async save(entries: Entry[]): Promise<void> {
     const file = await this.entriesFile();
+    await mkdir(dirname(file), { recursive: true });
     const text = JSON.stringify(entries);
     const temp = `${file}.${randomUUID()}.tmp`;
     try {
@@ -284,7 +289,7 @@ export class ProjectHistory {
     return (await this.read())
       .slice()
       .reverse()
-      .map(({ changes, ...entry }) => ({ ...entry, files: changes.filter((c) => c.before !== c.after).map((c) => c.path) }))
+      .map(({ changes, ...entry }) => ({ ...entry, files: changes.filter(c => c.before !== c.after).map(c => fileChange(c.path, c.before, c.after)) }))
       .filter((entry) => entry.files.length > 0);
   }
 
@@ -353,7 +358,21 @@ export class ProjectHistory {
     return entry.id;
   }
 
-  async restore(id: string): Promise<void> {
+  /** Only paths that would change, from the current project to just before this turn. */
+  async preview(id: string): Promise<{
+    files: Map<string, Buffer | null>;
+    changes: Checkpoint['files'];
+  }> {
+    const files = new Map<string, Buffer | null>();
+    const { affected } = await this.plan(id, files);
+    return {
+      files,
+      changes: affected.map(c => fileChange(c.path, c.after, c.before)),
+    };
+  }
+
+  /** Preflight both operations identically. Only a preview keeps the target bytes in memory. */
+  private async plan(id: string, files?: Map<string, Buffer | null>) {
     const entries = await this.read();
     const index = entries.findIndex((e) => e.id === id);
     if (index < 0) throw new Error('That checkpoint no longer exists.');
@@ -362,6 +381,8 @@ export class ProjectHistory {
       for (const change of entry.changes) {
         // Each file goes back to how it was before the earliest checkpoint restored. A hand edit made between two
         // of them is not lost: the later checkpoint keeps it as its before, and this restoration can be undone.
+        if (isAbsolute(change.path) || change.path.split(/[\\/]/).some(part => part === '..' || part === '.') || inScratch(change.path))
+          throw new Error('Invalid checkpoint path.');
         const existing = changes.get(change.path);
         if (existing) existing.before = change.before;
         else changes.set(change.path, { ...change });
@@ -374,13 +395,20 @@ export class ProjectHistory {
       if (digestOf(await contents(file)) !== change.after)
         throw new Error(`${change.path} changed outside the agent. Keep a copy of your edits before restoring.`);
     }
-    for (const change of affected)
-      for (const digest of [change.before, change.after])
-        if (digest !== null && !(await this.stored(digest)))
-          throw new Error(`History's copy of ${change.path} is missing or damaged. Project files have not been changed.`);
+    for (const change of affected) {
+      const target = change.before === null ? null : await this.stored(change.before);
+      if ((change.before !== null && !target) || (change.after !== null && !(await this.stored(change.after))))
+        throw new Error(`History's copy of ${change.path} is missing or damaged. Project files have not been changed.`);
+      files?.set(change.path, target);
+    }
+    return { entries, affected, label: entries[index]!.label };
+  }
+
+  async restore(id: string): Promise<void> {
+    const { entries, affected, label } = await this.plan(id);
     const inverse: Entry = {
       id: randomUUID(),
-      label: entries[index]!.label,
+      label,
       restored: true,
       createdAt: new Date().toISOString(),
       changes: affected.map((c) => ({ path: c.path, before: c.after, after: c.before })),

@@ -24,6 +24,41 @@ it("keeps an agent's working files in .oms/scratch/ out of every checkpoint", as
   expect(await readFile(join(dir, '.oms', 'scratch', 'notes.md'), 'utf8')).toBe('two');
   expect(await history.list()).toEqual([]);
 });
+it('previews the net restore across turns without writing files or appending history', async () => {
+  const original = Buffer.from([0, 255, 10]);
+  await writeFile(join(dir, 'film.tsx'), 'original');
+  await writeFile(join(dir, 'old.bin'), original);
+  const first = new ProjectHistory(dir, 'First');
+  await first.write('film.tsx', 'one');
+  await first.write('temporary.ts', 'temporary');
+  const second = new ProjectHistory(dir, 'Second');
+  await recordAround(dir, second, async () => {
+    await rm(join(dir, 'temporary.ts'));
+    await rm(join(dir, 'old.bin'));
+    await writeFile(join(dir, 'film.tsx'), 'two');
+    await mkdir(join(dir, 'parts'));
+    await writeFile(join(dir, 'parts', 'new.tsx'), 'new');
+  });
+  const history = await first.list();
+  const added = join('parts', 'new.tsx');
+  const preview = await first.preview(first.checkpoint!);
+  expect(preview.files).toEqual(new Map<string, Buffer | null>([
+    ['film.tsx', Buffer.from('original')], ['old.bin', original], [added, null],
+  ]));
+  expect(preview.changes.sort((a, b) => a.path.localeCompare(b.path))).toEqual([
+    { path: 'film.tsx', kind: 'modified' }, { path: 'old.bin', kind: 'added' }, { path: added, kind: 'removed' },
+  ]);
+  expect(await first.list()).toEqual(history);
+  expect(await readFile(join(dir, 'film.tsx'), 'utf8')).toBe('two');
+  expect(await readFile(join(dir, added), 'utf8')).toBe('new');
+  await expect(stat(join(dir, 'old.bin'))).rejects.toMatchObject({ code: 'ENOENT' });
+  await first.restore(first.checkpoint!);
+  expect(await first.preview(first.checkpoint!)).toEqual({ files: new Map(), changes: [] });
+  const undo = await first.preview((await first.list())[0]!.id);
+  expect(undo.files.get('film.tsx')).toEqual(Buffer.from('two'));
+  expect(undo.files.get(added)).toEqual(Buffer.from('new'));
+  expect(undo.files.get('old.bin')).toBeNull();
+});
 it('restores multiple agent turns and can undo the restoration', async () => {
   await writeFile(join(dir, 'film.tsx'), 'original');
   const first = new ProjectHistory(dir, 'First');
@@ -42,6 +77,7 @@ it('restores a checkpoint older than a hand edit, and keeps the hand edit recove
   const second = new ProjectHistory(dir, 'Second');
   await second.write('film.tsx', 'two');
   const [turn2, turn1] = await second.list();
+  expect((await second.preview(turn2!.id)).files.get('film.tsx')).toEqual(Buffer.from('mine'));
   await second.restore(turn1!.id);
   expect(await readFile(join(dir, 'film.tsx'), 'utf8')).toBe('original');
   await second.restore((await second.list())[0]!.id); // undo the restoration
@@ -55,6 +91,7 @@ it('preflights every file and never overwrites external edits or unrelated asset
   await history.write('part.tsx', 'part');
   await writeFile(join(dir, 'part.tsx'), 'outside');
   await writeFile(join(dir, 'asset.png'), 'mine');
+  await expect(history.preview(history.checkpoint!)).rejects.toThrow('outside');
   await expect(history.restore((await history.list())[0]!.id)).rejects.toThrow('outside');
   expect(await readFile(join(dir, 'film.tsx'), 'utf8')).toBe('agent');
   expect(await readFile(join(dir, 'asset.png'), 'utf8')).toBe('mine');
@@ -66,6 +103,19 @@ it('removes only newly created agent files and preserves their contents for undo
   await expect(readFile(join(dir, 'parts/title.tsx'))).rejects.toMatchObject({ code: 'ENOENT' });
   await history.restore((await history.list())[0]!.id);
   expect(await readFile(join(dir, 'parts/title.tsx'), 'utf8')).toBe('title');
+});
+it('rejects unsafe stored paths before previewing or restoring', async () => {
+  const history = new ProjectHistory(dir);
+  await history.write('film.tsx', 'current');
+  const index = join(dir, '.oms', 'history', 'entries.json');
+  const entries = JSON.parse(await readFile(index, 'utf8'));
+  for (const path of [join(dir, 'film.tsx'), 'parts/../film.tsx', join('.oms', 'scratch', 'work')]) {
+    entries[0].changes[0].path = path;
+    await writeFile(index, JSON.stringify(entries));
+    await expect(history.preview(history.checkpoint!)).rejects.toThrow('Invalid checkpoint path');
+    await expect(history.restore(history.checkpoint!)).rejects.toThrow('Invalid checkpoint path');
+    expect(await readFile(join(dir, 'film.tsx'), 'utf8')).toBe('current');
+  }
 });
 it('refuses symbolic links and protected paths', async () => {
   const history = new ProjectHistory(dir, 'Bad');
@@ -232,6 +282,7 @@ describe('History’s storage', () => {
     const { createHash } = await import('node:crypto');
     const b0 = createHash('sha256').update('b0').digest('hex');
     await writeFile(join(history(), 'blobs', b0), 'not b0');
+    await expect(h.preview(h.checkpoint!)).rejects.toThrow('missing or damaged');
     await expect(h.restore((await h.list())[0]!.id)).rejects.toThrow('missing or damaged');
     expect(await readFile(join(dir, 'a.txt'), 'utf8')).toBe('a1');
     expect(await readFile(join(dir, 'b.txt'), 'utf8')).toBe('b1');
@@ -242,6 +293,8 @@ describe('History’s storage', () => {
     await mkdir(join(dir, '.oms'), { recursive: true });
     await writeFile(join(dir, '.oms', 'history.json'), '[{"id":"old","label":"Old","changes":[]}]');
     const h = new ProjectHistory(dir, 'New');
+    await expect(h.preview('old')).rejects.toThrow('no longer exists');
+    expect(await readdir(join(dir, '.oms'))).toEqual(['history.json']);
     expect(await h.list()).toEqual([]);
     await h.write('film.tsx', 'new');
     expect(await readFile(join(dir, '.oms', 'history.json'), 'utf8')).toBe('[{"id":"old","label":"Old","changes":[]}]');
@@ -259,7 +312,7 @@ it("records what a command changed in the turn's one entry, beside the agent's o
   const [entry, ...rest] = await history.list();
   expect(rest).toEqual([]);
   expect(entry!.id).toBe(history.checkpoint);
-  expect(entry!.files.sort()).toEqual(['clip.txt', 'film.tsx']);
+  expect(entry!.files).toEqual([{ path: 'film.tsx', kind: 'modified' }, { path: 'clip.txt', kind: 'added' }]);
   // The agent writes on after the command, from what the command left.
   await history.write('film.tsx', 'four');
   await history.restore(entry!.id);

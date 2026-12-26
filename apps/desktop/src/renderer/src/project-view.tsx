@@ -1124,7 +1124,7 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
         </button>
         <span className="project-divider" />
 
-        <ProjectMenu project={project} onResult={result ? () => setDismissedResult(null) : undefined} onError={(e) => setToast({ text: reason(e), error: true })} onVersions={() => setDialog('history')} onReferences={refreshReferences} />
+        <ProjectMenu project={project} onResult={result ? () => setDismissedResult(null) : undefined} onError={(e) => setToast({ text: reason(e), error: true })} onVersions={() => { silence(); setDialog('history'); }} onReferences={refreshReferences} />
         {project.film ? <WorkspaceNav {...spaces} failed={build?.ok === false} activity={{ ...spaces.activity,
           ...(!build ? { edit: tr('Updating preview…') } : !build.ok ? { edit: tr('Preview failed') } : {}),
           ...(seen && stamp && seen !== stamp ? { playbook: tr('The playbook changed since you last looked') } : {}),
@@ -1153,7 +1153,7 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
               </button>
               <button
                 type="button"
-                className="button accent"
+                className="button film-export"
                 aria-haspopup="dialog"
                 data-tip={busy ? tr("Export when the agent has finished its turn") : undefined}
                 onClick={() => setDialog('export')}
@@ -1164,7 +1164,7 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
               </button>
               <button
                 type="button"
-                className="button accent export-more"
+                className="button export-more"
                 aria-label={t("Other ways to export")}
                 aria-expanded={menu}
                 data-tip={t("Other ways to export")}
@@ -1642,7 +1642,7 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
       )}
 
       {dialog === 'history' && (
-        <HistoryPanel busy={busy || importing || progress !== null} revision={build?.version ?? 0}
+        <HistoryPanel busy={busy || importing || progress !== null} build={build}
           onRestored={restored} onClose={() => setDialog(null)} />
       )}
       {inspecting && (dialog === 'review' || blocking || checkError ? (

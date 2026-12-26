@@ -5,7 +5,36 @@ import { describe, expect, it, vi } from 'vitest';
 import { filmMayNavigate, servePreview } from '../preview';
 import { SEEK_FORMAT, byteRange, filmFile, filmPolicy, MODEL_PAGE, safePreviewFile, within } from '../serve';
 
-vi.mock('electron', () => ({ app: {}, protocol: {} }));
+vi.mock('electron', () => ({ app: { getAppPath: () => tmpdir() }, protocol: {} }));
+
+it('keeps historical overlays, the example and the current preview on independent origins', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'oms-history-host-'));
+  try {
+    await writeFile(join(root, 'title.txt'), 'live');
+    await writeFile(join(root, 'clip.mov'), '0123456789');
+    const handle = vi.fn();
+    const shown = { dir: root, output: root, key: 2, assets: new Map([['/build/asset-0.mov', '/project/clip.mov']]) };
+    const files = new Map<string, Buffer | null>([['title.txt', Buffer.from('old')], ['absent.txt', null]]);
+    await writeFile(join(root, 'absent.txt'), 'not in this version');
+    servePreview({ protocol: { handle } } as never, () => root, () => shown, () => ({ ...shown, files }));
+    const get = (path: string): Promise<Response> => handle.mock.calls[0]![1](new Request('oms-preview://' + path, { headers: { range: 'bytes=3-5' } }));
+    const old = await get('history-2/project/title.txt');
+    expect(await old.text()).toBe('old');
+    expect(old.headers.get('content-security-policy')).toBe(filmPolicy('oms-preview://history-2'));
+    expect((await get('history-2/project/absent.txt')).status).toBe(404);
+    expect(await (await get('history-2/project/clip.mov')).text()).toBe('345');
+    expect(await (await get('history-2/build/asset-0.mov')).text()).toBe('345');
+    expect((await get('history-1/project/title.txt')).status).toBe(404);
+    expect(await (await get('film/project/title.txt')).text()).toBe('live');
+    expect(await (await get('example-2/project/title.txt')).text()).toBe('live');
+    for (const host of ['example-2', 'history-1', 'film', 'catalogue']) {
+      expect(filmMayNavigate(`oms-preview://${host}/`, 'oms-preview://history-2/')).toBe(false);
+    }
+    expect(filmMayNavigate('https://example.com', 'about:blank', 'oms-preview://history-2/')).toBe(false);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
 describe('within', () => {
   const root = join('/projects', 'film', '.oms', 'build');

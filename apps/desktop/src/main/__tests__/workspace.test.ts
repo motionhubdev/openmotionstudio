@@ -1,4 +1,5 @@
-import { mkdtemp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { ProjectHistory } from '../history';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
@@ -124,6 +125,69 @@ it('rejects unknown paths and unrelated library films without replacing the edit
   await expect(call(state, CHANNELS.playbookExample, { folder: 'weekly' }, b)).rejects.toThrow('not made from this playbook');
   expect(state.exampleSource()).toBeNull();
   expect(state.previewSource()).toBe(a);
+});
+
+it('previews changed and deleted sources without duplicating media or switching the live project', async () => {
+  const { state } = workspace();
+  await mkdir(join(a, 'media'));
+  await writeFile(join(a, 'media', 'my movie.mp4'), 'not copied');
+  const original = `import { headline } from './parts/title'; import movie from './media/my movie.mp4'; export default [headline, movie];`;
+  const film = join(a, 'film.tsx');
+  await writeFile(film, original);
+  const history = new ProjectHistory(a, 'Replace');
+  await history.write('film.tsx', 'export default "current";');
+  await history.record([{ path: 'parts/title.ts', before: Buffer.from('export const headline = "historical";'), after: null }]);
+  await state.open(projectAt(a));
+  const result = await call(state, CHANNELS.previewHistory, history.checkpoint);
+  expect(result).toMatchObject({ build: { ok: true }, changes: [{ path: 'film.tsx', kind: 'modified' }, { kind: 'added' }] });
+  const shown = state.historySource()!;
+  const code = await readFile(join(shown.output, 'film-1.js'), 'utf8');
+  expect(code).toContain('historical');
+  expect(code).toContain('build/asset-0.mp4');
+  expect(shown.assets.get('/build/asset-0.mp4')).toBe('/project/media/my%20movie.mp4');
+  expect(await readdir(shown.output)).not.toContainEqual(expect.stringMatching(/\.mp4$/));
+  expect(await readFile(film, 'utf8')).toBe('export default "current";');
+  expect(state.previewSource()).toBe(a);
+  expect(state.exampleSource()).toBeNull();
+  expect(mocks.watchers[0].rebuild).not.toHaveBeenCalled();
+  await call(state, CHANNELS.closeHistoryPreview);
+  expect(state.historySource()).toBeNull();
+  await expect(readdir(shown.output)).rejects.toMatchObject({ code: 'ENOENT' });
+  await writeFile(film, 'external change');
+  await expect(call(state, CHANNELS.previewHistory, history.checkpoint)).rejects.toThrow('changed outside the agent');
+});
+
+it('never serves a superseded request after another selection or dialog close', async () => {
+  const { state } = workspace();
+  const history = new ProjectHistory(a, 'Change');
+  await history.write('film.tsx', 'export default 3');
+  await state.open(projectAt(a));
+  const preview = () => call(state, CHANNELS.previewHistory, history.checkpoint);
+  const [, latest] = await Promise.all([preview(), preview()]);
+  expect(state.historySource()?.key).toBe((latest as { key: number }).key);
+  const pending = preview();
+  await call(state, CHANNELS.closeHistoryPreview);
+  await pending;
+  expect(state.historySource()).toBeNull();
+});
+
+it('can restore an empty project and preview and undo that restoration', async () => {
+  const { state, window } = workspace();
+  const history = new ProjectHistory(a, 'Create');
+  await history.record([{ path: 'film.tsx', before: null, after: await readFile(join(a, 'film.tsx')) }]);
+  await state.open(projectAt(a));
+  expect(await call(state, CHANNELS.previewHistory, history.checkpoint)).toMatchObject({ build: null, changes: [{ kind: 'removed' }] });
+  await call(state, CHANNELS.restoreCheckpoint, history.checkpoint);
+  expect(state.previewSource()).toBeNull();
+  expect(window.webContents.send).toHaveBeenCalledWith(EVENTS.project, expect.objectContaining({ film: false }));
+  expect(mocks.watchers[0].dispose).toHaveBeenCalledOnce();
+  const inverse = (await history.list())[0]!.id;
+  expect(await call(state, CHANNELS.previewHistory, inverse)).toMatchObject({ build: { ok: true }, changes: [{ kind: 'added' }] });
+  await call(state, CHANNELS.restoreCheckpoint, inverse);
+  expect(state.previewSource()).toBe(a);
+  expect(state.historySource()).toBeNull();
+  expect(window.webContents.send).toHaveBeenCalledWith(EVENTS.project, expect.objectContaining({ film: true }));
+  expect(mocks.watchers).toHaveLength(2);
 });
 
 it('focuses a project already open elsewhere, and releases it when that window closes', async () => {

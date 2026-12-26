@@ -209,7 +209,7 @@ describe('the shell tool', () => {
     }
     expect(await readFile(join(dir, 'made.txt'), 'utf8')).toBe('x');
     expect(history.checkpoint).toBeDefined();
-    expect((await history.list())[0]!.files).toEqual(['made.txt']);
+    expect((await history.list())[0]!.files).toEqual([{ path: 'made.txt', kind: 'added' }]);
   });
 
   it('puts back a motion from motionhub a command changed', async () => {

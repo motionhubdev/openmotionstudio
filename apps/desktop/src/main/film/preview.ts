@@ -10,10 +10,10 @@
 //   oms-preview://film/project/<file>    the project's own files (a motion's poster, previews and faces)
 
 import { app, protocol, type Session, type WebContents } from 'electron';
-import { extname, join } from 'node:path';
+import { extname, join, relative } from 'node:path';
 import { catalogueResource } from '../motions';
 import { buildDir } from './film';
-import { filmFile, filmPolicy, safePreviewFile, TYPES } from './serve';
+import { filmFile, filmPolicy, safePreviewFile, TYPES, within } from './serve';
 import { referenceResponse, streamMedia } from '../references';
 import { PICTURE_HOST, pictureResponse } from '../pictures';
 import { PLUGIN_SCHEME } from '../plugins/host';
@@ -28,7 +28,7 @@ const filmHost = (url: string | undefined) => {
     if (url === undefined) return null;
     // by protocol and host: URL gives a scheme it does not know the origin 'null'
     const { protocol, host } = new URL(url);
-    return protocol === `${SCHEME}:` && (host === 'film' || /^example-[0-9]+$/.test(host)) ? host : null;
+    return protocol === `${SCHEME}:` && (host === 'film' || /^(?:example|history)-[0-9]+$/.test(host)) ? host : null;
   } catch {
     return null;
   }
@@ -76,19 +76,28 @@ function respond(body: string | Buffer, type: string, policy = filmPolicy(FILM_O
   });
 }
 
-/**
- * An editor project and an example may play in one session. Each example has its own host, so an old frame
- * cannot request the new example's assets and neither can reach the editor's project.
- */
-export function servePreview(session: Session, film: () => string | null, example: () => { dir: string; output: string; key: number } | null): void {
+export interface HistoricalSource {
+  dir: string;
+  output: string;
+  key: number;
+  files: ReadonlyMap<string, Buffer | null>;
+  assets: ReadonlyMap<string, string>;
+}
+
+/** Every temporary film has its own host: a stale frame never switches to another film's files. */
+export function servePreview(
+  session: Session,
+  film: () => string | null,
+  example: () => { dir: string; output: string; key: number } | null,
+  history?: () => HistoricalSource | null,
+): void {
   session.protocol.handle(SCHEME, async (request) => {
     const url = new URL(request.url);
     const shown = example();
-    if (shown && url.host === `example-${shown.key}`) {
-      const found = await filmFile(shown.dir, shown.output, studioScripts(), url.pathname);
-      return found ? respond(found.body, found.type, filmPolicy(`${SCHEME}://${url.host}`)) : new Response('Not found', { status: 404 });
-    }
-    const dir = film();
+    const past = history?.();
+    const version = past && url.host === `history-${past.key}` ? past : null;
+    const source = version ?? (shown && url.host === `example-${shown.key}` ? shown : null);
+    const dir = source?.dir ?? film();
     if (!dir) return new Response('Not found', { status: 404 });
     if (url.host === 'catalogue') {
       try {
@@ -102,7 +111,16 @@ export function servePreview(session: Session, film: () => string | null, exampl
     if (url.host === 'reference') return referenceResponse(dir, url.pathname, request.headers.get('range'));
     // A picture of the conversation, for the Studio's own panel (ADR 0066): a film's page cannot reach this host either.
     if (url.host === PICTURE_HOST) return pictureResponse(dir, url.pathname);
-    if (url.host !== 'film') return new Response('Not found', { status: 404 });
+    if (!source && url.host !== 'film') return new Response('Not found', { status: 404 });
+    const policy = filmPolicy(`${SCHEME}://${url.host}`);
+    if (version) url.pathname = version.assets.get(url.pathname) ?? url.pathname;
+    if (version && url.pathname.startsWith('/project/')) {
+      const path = within(dir, url.pathname.slice('/project/'.length));
+      if (!path) return new Response('Not found', { status: 404 });
+      const bytes = version.files.get(relative(dir, path));
+      if (bytes === null) return new Response('Not found', { status: 404 });
+      if (bytes) return respond(bytes, TYPES[extname(path).toLowerCase()] ?? 'application/octet-stream', policy);
+    }
     // Chromium seeks in the original project media without buffering a multi-gigabyte file in the main process.
     const type = TYPES[extname(url.pathname).toLowerCase()];
     if (url.pathname.startsWith('/project/') && (type?.startsWith('video/') || type?.startsWith('audio/'))) {
@@ -110,15 +128,15 @@ export function servePreview(session: Session, film: () => string | null, exampl
         const file = await safePreviewFile(dir, url.pathname.slice('/project/'.length), true);
         if (!file) return new Response('Not found', { status: 404 });
         return await streamMedia(file, type, request.headers.get('range'), {
-          'content-security-policy': filmPolicy(FILM_ORIGIN), 'access-control-allow-origin': '*',
+          'content-security-policy': policy, 'access-control-allow-origin': '*',
         });
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
         return new Response('Not found', { status: 404 });
       }
     }
-    const found = await filmFile(dir, buildDir(dir), studioScripts(), url.pathname);
-    if (found) return respond(found.body, found.type);
+    const found = await filmFile(dir, source?.output ?? buildDir(dir), studioScripts(), url.pathname);
+    if (found) return respond(found.body, found.type, policy);
     return new Response('Not found', { status: 404 });
   });
 }

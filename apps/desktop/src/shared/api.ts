@@ -1061,12 +1061,19 @@ export interface Question {
   options: string[];
 }
 
+export interface HistoryPreview {
+  key: number;
+  build: BuildResult | null;
+  /** What restoring this state would change relative to the working files. */
+  changes: { path: string; kind: 'added' | 'modified' | 'removed' }[];
+}
+
 export interface Checkpoint {
   restored?: boolean;
   id: string;
   label: string;
   createdAt: string;
-  files: string[];
+  files: HistoryPreview['changes'];
 }
 
 export interface FilmIssue {
@@ -1669,6 +1676,8 @@ export interface StudioApi {
   trashAsset(path: string | string[]): Promise<Asset[]>;
   reviewFilm(recheck?: boolean): Promise<FilmReview>;
   history(): Promise<Checkpoint[]>;
+  previewHistory(id: string): Promise<HistoryPreview>;
+  closeHistoryPreview(): Promise<void>;
   restoreCheckpoint(id: string): Promise<void>;
   /**
    * Takes back the agent's last turn: its files as they were before it (its History entry, which must be the latest)
@@ -2010,6 +2019,8 @@ export const CHANNELS = {
   trashAsset: 'assets:trash',
   reviewFilm: 'film:review',
   history: 'project:history',
+  previewHistory: 'project:preview-history',
+  closeHistoryPreview: 'project:close-history-preview',
   restoreCheckpoint: 'project:restore',
   undoTurn: 'agent:undo-turn',
   openProject: 'project:open',

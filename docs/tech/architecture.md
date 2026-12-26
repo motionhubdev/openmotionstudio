@@ -794,7 +794,9 @@ src/main/agent/
 ## The UI
 
 The editor keeps the assistant beside the selected [workspace](../design.md#the-workspace). Video editor combines
-preview and timeline with Outline and Assets. The project menu opens Version history. Checks and Export are adjacent
+preview and timeline with Outline and Assets. The project menu opens Version history. The main process checks the same file plan as restore,
+then builds a read-only overlay for a dedicated sandboxed preview host. The current film and playbook example
+stay separate. Closing the dialog releases the temporary bundle. Checks and Export are adjacent
 buttons in the top bar, each opening its own dialog. Tools opens the asset library, Motions, Voice,
 Browser, Code or Playbook as available. Browser state, motion tool calls and narration progress feed activity tabs
 independently of the selected workspace. The panels, built and planned, each show a part of the project:

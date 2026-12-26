@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-26 — Preview changes before restoring a version
+
+- **What:** Version history pairs a dated timeline with before/after playback, the recorded request and file changes. Confirmation lists what restoring the selected side would change. Checks and Export now share one neutral style.
+- **Why:** Compare the work and see what would be undone without changing the open film.
+- **Breaking:** None. History uses the same checkpoints and current media.
+- **Upgrade:** Nothing.
+- **Refs:** [Return to earlier source](docs/tech/creator-workflow.md#return-to-earlier-source).
+
 ## 2026-12-26 — Show the file drop destination across the editor
 
 - **What:** External file drags show an editor-wide overlay with a centered card for the current drop destination.
