@@ -1151,7 +1151,7 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
 
         <button
           type="button"
-          className="icon-button"
+          className="icon-button shortcuts-button"
           aria-label={t("Keyboard shortcuts")}
           data-tip={t("Keyboard shortcuts")}
           data-key="?"

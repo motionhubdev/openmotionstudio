@@ -1053,6 +1053,11 @@ input[type='radio'] {
   flex-direction: column;
 }
 
+.shortcuts-button:not(:hover, :focus-visible) svg {
+  color: var(--text);
+  opacity: 0.45;
+}
+
 .topbar {
   height: 52px;
   flex: none;

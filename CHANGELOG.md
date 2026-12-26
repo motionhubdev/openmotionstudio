@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-26 — Quieter keyboard shortcuts icon
+
+- **What:** The editor’s question mark matches the disabled Checks icon at rest and stays clickable.
+- **Why:** Keep the focus on Checks and Export.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** `project-view.tsx`, `styles.css`
+
 ## 2026-12-26 — Follow the agent in the video preview
 
 - **What:** Follow the agent starts on beside Pick and Region below the preview, with a subtle tint and a blue icon rather than a solid blue button. The player can show the moment the agent inspects without switching workspaces. Precise positioning depends on a preview event with a target, not a file change alone.
