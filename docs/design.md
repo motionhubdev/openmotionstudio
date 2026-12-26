@@ -108,7 +108,7 @@ key where it has one.
 A top bar over a grid of panels (`project-view.tsx`):
 
 - **Top bar**: Home brings Home forward without closing the editor. Beside it are the project's name (hover for its
-  path, double-click to rename) and menu. The assistant's header carries the task ring. On the right are keyboard
+  path, double-click to rename) and menu. On the right are keyboard
   shortcuts (?) and a neutral group with equal emphasis for Checks and Export. Only the issue count and icon signal problems.
   The chevron offers Remotion project export. Checks and Export open separate dialogs without resizing the workspace. While an export runs, a dialog over the whole window, which nothing but Cancel closes, says on the ground
   where it saves, the picture (size, rate, length), the sound's preset and, once written, the file's size; it lists its steps (done
@@ -283,7 +283,7 @@ shortcuts) and the content.
   under it when the window is narrow): a search (`/` goes to it, Escape clears it; it widens while used), a sort (recently opened,
   recently modified, name), then Group by playbook, on by default once any project came from a playbook. Grouped, each playbook is a heading over its own grid (films from none last); the heading
   opens the playbook's page. The grid loses a column at a time as the window narrows. A card is the project's cover (a still of its film from `.oms/cover.jpg`, drawn whole
-  on the stage's dark, so a portrait or square film is not cropped; else its initials), its name and when it was last opened. The cover, the sidebar's vertical line and the assistant header share a 13 px status ring:
+  on the stage's dark, so a portrait or square film is not cropped; else its initials), its name and when it was last opened. The cover and the sidebar's vertical line share a 13 px status ring:
   grey for editing, blue for work (filling with progress or turning when unknown), pulsing amber for attention, green for
   completion, red for failure and dashed grey for a stopped task. Reduced motion disables spinning and pulsing. Hover and screen readers give the status and any
   percentage. The caption describes the task in place of the last opening time. A
@@ -468,14 +468,13 @@ not agents or exports. Switching to another application leaves playback alone.
   were writing. After a successful reply without a question, the empty composer shows the agent's `suggest_next` or a local suggestion
   in `--muted` with a Tab key at its right. Tab or → takes it in to be read and sent (Escape sets it aside; the latest suggestion
   survives reopening the project until the next turn); + and @ at its start (+ opens, upward, Add reference files, From the assets and From the motion library; external files added through the assistant and pasted screenshots join the reference library, not media/), and at its end its agent as a quiet chip beside the send controls.
-  The assistant's head is hide, then the context
-  meter (a 36 px bar, muted, `--accent` from four fifths full, and the tokens used over the model's window in mono; the
-  exact count on hover), shown only where the agent says its window, kept until the next turn reports one or the
-  agent is reset or switched, or a divider says it was compacted; then Compress, for an agent that compacts
-  on request, once the conversation has a message (a fold icon, its tooltip saying a summary takes the place of the
+  The project's Tokens total precedes a solid context ring (`--accent` from four fifths full). Click for the percentage
+  and exact Tokens used over the model's window. The ring stays hidden until the agent reports both values.
+  The popover offers Compress for agents that compact on request once the conversation has a user message
+  (a fold icon, its tooltip saying a summary takes the place of the
   older turns in what the agent reads and the conversation here stays whole; while it runs the progress card says
-  Compressing the conversation, and its turn ends as any turn, with its divider); then the project's tokens,
-  then Reset as an icon (a list restarting), its tooltip saying the agent starts afresh, remembering nothing said above,
+  Compressing the conversation, and its turn ends as any turn, with its divider);
+  Reset sits below Compress in the popover, its tooltip saying the agent starts afresh, remembering nothing said above,
   and the conversation here stays; it asks no confirmation, since nothing is lost, and waits while a turn runs or when
   the conversation's last word is already a reset. The conversation stays in the log, a `reset` divider under it as the
   other dividers are drawn. What was done to the film is in Version history; this is what was said. The chip leads with the mark of the

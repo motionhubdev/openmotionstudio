@@ -1,16 +1,35 @@
-.assistant > .head {
-  container: assistant-head / inline-size;
-}
-
-/* Keep the controls accessible even when both usage counts are present. */
+/* Keep the controls accessible when the project total is long. */
 .assistant > .head .usage-total {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-@container assistant-head (max-width: 340px) {
-  .context-meter .meter {
-    display: none;
-  }
+.assistant > .head > button[popovertarget="assistant-context"] {
+  anchor-name: --context-ring;
+}
+
+#assistant-context:popover-open {
+  position: fixed;
+  position-anchor: --context-ring;
+  inset: auto;
+  top: calc(anchor(bottom) + 6px);
+  left: clamp(8px, anchor(center) - 110px, 100vw - 228px);
+  margin: 0;
+  width: 220px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+  padding: 12px;
+  background: var(--bg);
+  color: inherit;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  font-size: 12px;
+}
+#assistant-context > :is(span, button) {
+  grid-column: 1 / -1;
+}
+#assistant-context > span {
+  color: var(--muted);
 }

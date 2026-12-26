@@ -19,6 +19,14 @@ Every key change to OpenMotionStudio, newest first, by date. What counts as key 
 - **Upgrade:** Nothing
 - **Refs:** `apps/desktop/src/renderer/src/styles.css` (`.home-nav`)
 
+## 2026-12-26 — Group context usage and compression in a ring
+
+- **What:** Once the agent reports context usage and capacity, click the ring for exact usage, Compress where supported, and Reset. Both languages use Tokens.
+- **Why:** Keep the header compact and distinguish context usage from project totals. Removing the task ring leaves only the context ring in the assistant header.
+- **Breaking:** None
+- **Upgrade:** Nothing
+- **Refs:** `assistant.tsx`, `docs/design.md`
+
 ## 2026-12-26 — Choose MP4 settings before saving
 
 - **What:** Desktop Export lets you choose resolution, frame rate, quality, H.264 or H.265, sound and subtitles. It estimates the file size and remembers your choices.

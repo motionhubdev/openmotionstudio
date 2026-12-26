@@ -1248,7 +1248,6 @@ export function ProjectView({ onGlobalSettings, task, project, providers, onProv
           )}
           <section className="sheet assistant" aria-label={t("Assistant")} style={{ display: layout.assistant ? undefined : 'none' }}>
             <Assistant
-              task={task ?? undefined}
               onWorkspaceRequest={(request, manual) => {
                 if (!manual && request.workspace === 'edit' && (request.preview || request.target)) follow.queue(request);
                 if (!request.preview && (manual || request.workspace !== 'edit' || request.participation)) spaces.request(request, manual);

@@ -18,7 +18,6 @@ import {
 import {
   ofPicture,
   type AgentEvent,
-  type ProjectTask,
   type WorkspaceRequest,
   type ApprovalAnswer,
   type AgentKind,
@@ -76,7 +75,6 @@ import { ModelList, useServiceModels, wayOf } from './model-service';
 import { ModelCatalogueNotice } from './catalogue';
 import { Marker, PlanCard, TitleCard, TitleMarker } from './plan';
 import { DraftCard } from './playbook-draft';
-import { TaskRing } from './task-ring';
 import { useWorkspaceLabels } from './workspace-nav';
 import './assistant-head.css';
 import './composer-quotes.css';
@@ -958,8 +956,6 @@ interface Props {
   onPasteFiles(files: File[]): void;
   /** Adds files to the project's references and to the next message. */
   onAddReference(): void;
-  /** Opens the project's assets or the motion library beside the stage. */
-  task?: ProjectTask;
   onWorkspaceRequest(request: WorkspaceRequest, manual: boolean): void;
   onOpenPanel(panel: 'assets' | 'motions'): void;
   focusRequest: number;
@@ -1064,7 +1060,6 @@ export function Assistant({
   onReference,
   onPasteFiles,
   onAddReference,
-  task: projectTask,
   onWorkspaceRequest,
   onOpenPanel,
   focusRequest,
@@ -1727,6 +1722,8 @@ export function Assistant({
   /** Whether there is anything for a reset to forget: a conversation with no reset as its last word. */
   const final = items.at(-1);
   const resettable = !!final && !(final.kind === 'marker' && final.marker === 'reset');
+  const canCompress = agents?.compact && items.some((item) => item.kind === 'user');
+  const percent = context?.window ? Math.min(100, context.used / context.window * 100) : null;
 
   async function reset() {
     try {
@@ -1747,60 +1744,45 @@ export function Assistant({
           <PanelLeftClose size={15} />
         </button>
         <h2 className="visually-hidden"><Translated text="Assistant" /></h2>
-        {projectTask && <TaskRing task={projectTask} />}
         <span className="spacer" />
-        {/* The context the conversation fills, where the agent says how much its model holds; a bare count would read as
-            the project's tokens beside it. Compress follows it, for an agent that compacts on request. */}
-        {context?.window ? (
-          <span className="context-meter">
-            <span
-              className="meter"
-              role="meter"
-              aria-label={tr("Context")}
-              aria-valuemin={0}
-              aria-valuemax={context.window}
-              aria-valuenow={Math.min(context.used, context.window)}
-              title={tr("Context: {0} of the {1} tokens the model holds ({2}%)", {0: context.used.toLocaleString('en'), 1: context.window.toLocaleString('en'), 2: Math.round((context.used / context.window) * 100)})}
-            >
-              <span className={context.used / context.window >= 0.8 ? 'full' : undefined} style={{ width: `${Math.min(100, (context.used / context.window) * 100)}%` }} />
-            </span>
-            <span className="mono">
-              {tokenCount(context.used)}/{tokenCount(context.window)}
-            </span>
-          </span>
-        ) : null}
-        {agents?.compact && items.some((item) => item.kind === 'user') && (
-          <button
-            type="button"
-            className="icon-button"
-            aria-label={tr("Compress")}
-            data-tip={tr("Compress: a summary takes the place of the older turns in what the agent reads, freeing its context. The conversation here stays whole.")}
-            disabled={working || !ready || !!disabled}
-            onClick={() => void compress()}
-          >
-            <FoldVertical size={15} />
-          </button>
-        )}
         {/* An agent that reports no tokens (Kimi Code, Antigravity CLI) leaves nothing to count, not a zero. */}
         {usage && usage.turns > 0 && allTokens(usage) > 0 && (
           <span
             className="usage-total"
             title={tr("This project, {0} {1}: {2}{3}", {0: usage.turns, 1: usage.turns === 1 ? 'turn' : 'turns', 2: tokenParts(usage, tr), 3: `${usage.voicedCharacters ? tr(". Voiced {0} characters, {1} s of speech", {0: usage.voicedCharacters, 1: usage.voicedSeconds.toFixed(1)}) : ''}${usage.transcribedSeconds ? tr(". Transcribed {0} s of takes", {0: usage.transcribedSeconds.toFixed(1)}) : ''}`})}
           >
-            {tokenCount(allTokens(usage))} {tr("tokens")}
+            {tokenCount(allTokens(usage))} {tr("Tokens")}
           </span>
         )}
-
-        <button
-          type="button"
-          className="icon-button"
-          aria-label={tr("Reset")}
-          data-tip={tr("Reset: the agent starts afresh, remembering nothing said above. The conversation here stays.")}
-          onClick={reset}
-          disabled={working || !resettable}
-        >
-          <ListRestart size={15} />
-        </button>
+        {!!context?.window && percent !== null && (
+          <>
+            <button type="button" className="icon-button" popoverTarget="assistant-context"
+              aria-label={tr("Context")} data-tip={tr("Context")}>
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" strokeWidth="2" aria-hidden="true">
+                <circle cx="8" cy="8" r="6.5" stroke="currentColor" opacity={0.2} />
+                <circle cx="8" cy="8" r="6.5" pathLength="100" transform="rotate(-90 8 8)"
+                  stroke={percent >= 80 ? 'var(--accent)' : 'currentColor'} strokeDasharray={`${percent} 100`} />
+              </svg>
+            </button>
+            <div id="assistant-context" popover="auto">
+              <strong>{tr("Context")}</strong>
+              <strong>{Math.round(percent)}%</strong>
+              <span className="mono">{context.used.toLocaleString('en')} / {context.window.toLocaleString('en')} {tr("Tokens")}</span>
+              {canCompress && (
+                <button type="button" className="button primary" popoverTarget="assistant-context" popoverTargetAction="hide"
+                  data-tip={tr("Compress: a summary takes the place of the older turns in what the agent reads, freeing its context. The conversation here stays whole.")}
+                  disabled={working || !ready || !!disabled} onClick={() => void compress()}>
+                  <FoldVertical size={15} />{tr("Compress")}
+                </button>
+              )}
+              <button type="button" className="button" popoverTarget="assistant-context" popoverTargetAction="hide"
+                data-tip={tr("Reset: the agent starts afresh, remembering nothing said above. The conversation here stays.")}
+                onClick={reset} disabled={working || !resettable}>
+                <ListRestart size={15} />{tr("Reset")}
+              </button>
+            </div>
+          </>
+        )}
       </div>
       <div
         className={`log${asking ? ' dimmed' : ''}`}
@@ -1925,7 +1907,7 @@ export function Assistant({
                   <strong>{item.outcome === 'done' ? tr("Done") : item.outcome === 'stopped' ? tr("Stopped") : tr("Failed")}</strong>
                   {item.usage && allTokens(item.usage) > 0 && (
                     <span className="turn-took" title={tokenParts(item.usage, tr)}>
-                      {tokenCount(allTokens(item.usage))} {tr("tokens")}
+                      {tokenCount(allTokens(item.usage))} {tr("Tokens")}
                     </span>
                   )}
                   {!!item.files && <span>{item.files === 1 ? tr("1 file") : tr("{0} files", {0: item.files})}</span>}

@@ -4976,36 +4976,6 @@ kbd {
   cursor: pointer;
 }
 
-/* How full the model's context window is, in the assistant's head. */
-.context-meter {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  color: var(--muted);
-  white-space: nowrap;
-}
-.context-meter .meter {
-  display: block;
-  width: 36px;
-  height: 4px;
-  border-radius: 999px;
-  background: var(--s2);
-  overflow: hidden;
-  cursor: help;
-}
-.context-meter .meter > span {
-  display: block;
-  height: 100%;
-  background: var(--muted);
-}
-.context-meter .meter > span.full {
-  background: var(--accent);
-}
-.context-meter .mono {
-  font-size: 10px;
-  font-variant-numeric: tabular-nums;
-}
 .export-spec { margin: 8px 0 16px; }
 .export-summary {
   display: grid;
