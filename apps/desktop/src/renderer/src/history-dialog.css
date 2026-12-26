@@ -1,0 +1,37 @@
+.version-timeline {
+  margin: 0;
+  padding: 0 8px 0 0;
+  max-height: min(60vh, 100vh - 140px);
+  overflow-y: auto;
+  list-style: none;
+}
+.version-timeline > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.version-timeline strong {
+  display: block;
+  margin: 4px 0;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+.version-timeline strong,
+.version-timeline .mono,
+.restore-dialog > p {
+  overflow-wrap: anywhere;
+}
+.version-timeline summary {
+  cursor: pointer;
+  width: fit-content;
+}
+.version-timeline summary:hover { color: var(--text); }
+.version-timeline ul { padding: 4px 0 0 18px; }
+.version-timeline .button { font-size: 12px; }

@@ -1,11 +1,17 @@
 import { SystemMessage, usePreferences } from './preferences';
-import { History, RotateCcw, X } from 'lucide-react';
+import { RotateCcw, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { Checkpoint } from '../../shared/api';
 import { Dialog } from './dialog';
 import { reason } from './reason';
+import './history-dialog.css';
 
-export function HistoryPanel({ busy, revision, onRestored }: { busy: boolean; revision: number; onRestored(): void }) {
+export function HistoryPanel({ busy, revision, onRestored, onClose }: {
+  busy: boolean;
+  revision: number;
+  onRestored(): void;
+  onClose(): void;
+}) {
   const { t: tr, chinese } = usePreferences();
   const [entries, setEntries] = useState<Checkpoint[]>([]);
   const [loading, setLoading] = useState(true);
@@ -13,8 +19,10 @@ export function HistoryPanel({ busy, revision, onRestored }: { busy: boolean; re
   const [chosen, setChosen] = useState<Checkpoint | null>(null);
   const [restoring, setRestoring] = useState(false);
   useEffect(() => {
-    if (busy) return;
     let live = true;
+    setError('');
+    setChosen(null);
+    setLoading(true);
     window.studio.history().then(
       (items) => {
         if (live) {
@@ -33,121 +41,78 @@ export function HistoryPanel({ busy, revision, onRestored }: { busy: boolean; re
       live = false;
     };
   }, [revision, busy]);
-  useEffect(() => {
-    if (!chosen || restoring) return;
-    const escape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setChosen(null);
-    };
-    addEventListener('keydown', escape);
-    return () => removeEventListener('keydown', escape);
-  }, [chosen, restoring]);
   async function restore() {
     if (!chosen || busy || restoring) return;
     setRestoring(true);
     setError('');
     try {
       await window.studio.restoreCheckpoint(chosen.id);
-      setChosen(null);
       onRestored();
+      onClose();
     } catch (e) {
       setError(reason(e));
     } finally {
       setRestoring(false);
     }
   }
+  const title = tr('Version history');
+  const date = new Intl.DateTimeFormat(chinese ? 'zh-CN' : 'en', { dateStyle: 'medium', timeStyle: 'short' });
+  const label = (entry: Checkpoint) => entry.restored ? tr('Restored before “{0}”', {0: entry.label}) : entry.label;
+  const alert = error && <p role="alert" className="callout"><SystemMessage text={error} error /></p>;
+  function cancel() {
+    setChosen(null);
+    setError('');
+  }
   return (
-    <div className="body history-panel">
-      <div className="panel-intro">
-        <History size={18} />
-        <h2>{tr("Room to explore")}</h2>
-        <p>{tr("Source changes have a way back. Imported media and Motion libraries are kept.")}</p>
+    <Dialog label={title} onClose={onClose} dismissible={!restoring}>
+      <div className="panel-head">
+        <h2>{title}</h2>
+        <button className="icon-button" aria-label={tr('Close')} onClick={onClose}><X size={16} /></button>
       </div>
-      {error && (
-        <p className="callout" role="alert">
-          <SystemMessage text={error} error />
-        </p>
-      )}
+      {!chosen && alert}
       {loading ? (
-        <p className="note">{tr("Loading checkpoints…")}</p>
+        <p className="note">{tr('Loading versions…')}</p>
       ) : !entries.length ? (
-        <p className="note">{tr("Checkpoints appear when the agent changes a file. No setup needed.")}</p>
+        !error && <p className="note">{tr('Versions are saved automatically when the agent changes files.')}</p>
       ) : (
-        <ol className="history-list">
-          {entries.map((entry, i) => (
+        <ol className="version-timeline">
+          {entries.map((entry) => (
             <li key={entry.id}>
-              <div className="history-heading">
-                <span className="eyebrow">{entry.restored ? tr("Restoration") : i === 0 ? tr("Latest change") : tr("Checkpoint")}</span>
-                <time dateTime={entry.createdAt}>
-                  {new Date(entry.createdAt).toLocaleString(chinese ? 'zh-CN' : 'en', {
-                    month: 'short',
-                    day: 'numeric',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}
-                </time>
+              <div>
+                <time dateTime={entry.createdAt}>{date.format(new Date(entry.createdAt))}</time>
+                <strong>{label(entry)}</strong>
+                <details>
+                  <summary>{entry.files.length === 1 ? tr('1 file changed') : tr('{0} files changed', {0: entry.files.length})}</summary>
+                  <ul>{entry.files.map((file) => <li key={file} className="mono">{file}</li>)}</ul>
+                </details>
               </div>
-              <strong>{entry.restored ? tr("Restored before “{0}”", {0: entry.label}) : entry.label}</strong>
-              <details>
-                <summary>
-                  {entry.files.length} {tr(entry.files.length === 1 ? 'file' : 'files')} {tr("changed")}
-                </summary>
-                <ul>
-                  {entry.files.map((file) => (
-                    <li key={file} className="mono">
-                      {file}
-                    </li>
-                  ))}
-                </ul>
-              </details>
-              <button
-                className="button"
-                disabled={busy || restoring}
-                onClick={() => {
-                  setError('');
-                  setChosen(entry);
-                }}
-              >
+              <button className="button" disabled={busy || restoring} onClick={() => setChosen(entry)}>
                 <RotateCcw size={13} />
-                {entry.restored ? tr("Undo this restoration") : tr("Restore before this change")}
+                {tr('Restore before this change')}
               </button>
             </li>
           ))}
         </ol>
       )}
       {chosen && (
-        <Dialog label={tr("Restore checkpoint")} dismissible={!restoring} onClose={() => setChosen(null)}>
+        <Dialog label={tr('Restore before this change?')} dismissible={!restoring} onClose={cancel}>
           <section className="restore-dialog">
             <div className="panel-head">
-              <h2 id="restore-title">{tr("Return to this checkpoint?")}</h2>
-              <button autoFocus className="icon-button" aria-label={tr("Keep working")} disabled={restoring} onClick={() => setChosen(null)}>
-                <X size={16} />
-              </button>
+              <h2>{tr('Restore before this change?')}</h2>
+              <button className="icon-button" aria-label={tr('Close')} disabled={restoring} onClick={cancel}><X size={16} /></button>
             </div>
-            <p>
-              {chosen.restored
-                ? tr("Undo this restoration and the agent changes after it.")
-                : tr("Undo “{0}” and the agent changes after it.", {0: chosen.label})}{' '}
-              {tr("This also starts a fresh conversation.")}
-            </p>
-            <p className="note">
-              {tr("A new checkpoint keeps your current work recoverable. If an affected file was edited outside the agent, nothing is restored.")}
-            </p>
-            {error && (
-              <p role="alert" className="callout">
-                <SystemMessage text={error} error />
-              </p>
-            )}
+            <p>{tr('Undo “{0}” and all later changes in this list. Imported media and Motion libraries stay as they are.', {0: label(chosen)})}</p>
+            <p className="note">{tr('You can undo the file changes, but the current conversation will be cleared.')}</p>
+            {alert}
             <div className="dialog-actions">
-              <button className="button" disabled={restoring} onClick={() => setChosen(null)}>
-                {tr("Keep working")}
-              </button>
+              <button data-autofocus className="button" disabled={restoring} onClick={cancel}>{tr('Cancel')}</button>
               <button className="button primary" disabled={restoring || busy} onClick={() => void restore()}>
-                {restoring ? tr("Restoring…") : tr("Restore checkpoint")}
+                {restoring ? tr('Restoring…') : tr('Restore files')}
               </button>
             </div>
           </section>
         </Dialog>
       )}
-    </div>
+    </Dialog>
   );
 }

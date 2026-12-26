@@ -26,6 +26,13 @@ export function translate(text: string, chinese: boolean, values?: MessageValues
 
 // Only application-generated messages use these patterns. User/model prose never enters this path.
 const systemTemplates = [
+  "Could not resolve \"{0}\"",
+  "{0} is very quiet ({1} LUFS): raise its volume, or it is barely heard.",
+  "{0} peaks at {1} dB, so it is clipped: lower its volume, or use a file mixed with room above it.",
+  "{0} is black at {1} of the whole clip. Where the film shows those stretches, trim past them.",
+  "{0} stands still at {1} of the whole clip. Where the film shows those stretches, trim them, or move the frame over them.",
+  "{0} ({1}×{2}) is drawn at {3}× its size in {4}, so it looks soft. Use a larger file, or draw it smaller.",
+  "<Sound src=\"{0}\">: no such file in the project. A sound's src is a path in the project, as media/music.mp3.",
   // The person's skills (skills.ts, ADR 0065), and a draft's card.
   "This draft was saved already, as {0}.", "{0} could not be reached: {1}", "{0} was not found. A private repository cannot be installed here.", "{0} answered {1}.", "{0} is larger than the Studio reads for a skill.", "{0} holds no SKILL.md.", "There is no skill “{0}” in {1}.", "{0} holds no SKILL.md the Studio can read.", "The front matter of SKILL.md cannot be read at line {0}.", "Its name, {0}, is not its folder's name.", "There is no skill “{0}” in your skills.", "You have a skill named “{0}” already.", "This folder is not a skill: {0}", "The skill “{0}” cannot be read: {1} Remove it to send.",
   'Codex asks for {0}', 'Exported {0}', 'Exported a Remotion project to {0}',

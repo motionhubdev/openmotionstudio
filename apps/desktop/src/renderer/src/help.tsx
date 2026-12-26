@@ -80,7 +80,7 @@ export function HelpPage() {
         <ol>
           <li>{t('Start with a playbook or describe a new film on Home. Playbooks create independent copies in your default workspace, which you can change under Settings → General.')}</li>
           <li>{t('In the editor, use the outline and timeline to find a scene. Select a layer or mark an area in the preview to show the assistant what to change.')}</li>
-          <li>{t('Play the film and review any findings before exporting. Use History to restore an earlier version of source files changed by the assistant.')}</li>
+          <li>{t('Technical checks run automatically. Open Checks beside Export to see issues. To undo file changes, open Version history from the project menu.')}</li>
         </ol>
         <p>{t('Projects are stored in folders on your computer. Active tasks can keep running in the tray after you close a project window.')}</p>
       </section>

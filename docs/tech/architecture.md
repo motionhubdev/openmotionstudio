@@ -419,13 +419,13 @@ loudness that, its true peak under -1 dBTP. ffmpeg's `loudnorm` measures the mix
 whole film where the peak allows (`mix.ts`, `loudnessFinish`); the picture is the same in each. The dialog keeps the
 preset last chosen, folded under the sound's line (most keep it as mixed); `oms render --preset web` is the same.
 
-Every export is checked first (`review.ts`), the dialog's check shown as it runs, but it waits on no check: Choose where
-to save is offered at once, and only a check of this build that found an error holds it back. An export started while
-the person's check runs stops that check and checks the film itself (`exportTo`) while the save dialog is open, writing
-nothing until it passes; one of a build their check already passed is not checked again.
+The editor checks the film automatically (`review.ts`). Checks and MP4 export share the current technical result.
+If a check is running, export waits for it instead of starting another. If no current result exists, export requires
+a fresh check. Errors block export; warnings do not. Sampled frames cannot prove that every frame will render.
+Playbook findings are not part of this decision.
 
 Once the file is chosen, the export is told to the window step by step (`onExportProgress`, `ExportProgress` in
-`shared/api.ts`): the check while it still runs, the clips' copies, opening the Chromes, drawing the frames (drawn of
+`shared/api.ts`): the clips' copies, opening the Chromes, drawing the frames (drawn of
 all, a second, how many Chromes, the time left reckoned by the rate so far), joining the segments and the sound, each
 with what it took, the segments drawn again after a GPU crash, the file it writes and the sound's preset, and at its
 end the file's size or why it failed. The window shows it in a dialog over everything (`ExportProgressDialog`), which
@@ -458,10 +458,10 @@ and under Discover the built-in ones and the catalog's; My projects says which p
 editor's Playbook workspace combines the example, method, lessons, related films and version history. It can quote
 passages in chat, request a check or ask for an update subject to approval. `oms playbook` manages playbooks from a terminal.
 
-Before either, a check **reminds** the person of what only they can confirm (`film/reminders.ts`): files in `media/`
+Outside the editor’s automatic technical check, the agent and CLI **remind** the person of what only they can confirm (`film/reminders.ts`): files in `media/`
 that the film's sources name and `media/credits.json` does not list (their licence and credit), and the figures its
 lines say and its frames show (their sources). The Studio judges neither. A reminder is a warning of kind `reminder`,
-which the person confirms in the check panel (`oms confirm <folder> <id>`); `.oms/acknowledged.json` keeps a file
+which the person can confirm from the command line (`oms confirm <folder> <id>`); `.oms/acknowledged.json` keeps a file
 confirmed by its size and modification time and the numbers by the hash of their list, so a reminder comes back when a file
 is replaced or a number changes. The agent passes reminders on and has no tool to confirm them.
 
@@ -531,8 +531,7 @@ conversation and the tools, tool calls are executed in `main`, their results app
   `verify_film(loop?)`, the final gate after the last edit (the export's review with frames drawn again out of
   order, with `loop` the frames at 0 s and at the film's end compared per 16-pixel square within a stated tolerance,
   for a film with three.js or a `.glb` its first second exported to an MP4; kept in `.oms/verified.json` against the
-  film's content revision, which every successful build measures again and the review panel shows as verified, stale
-  or not verified, ADR 0043); `still(time)` (the frame as a picture); `search_motions`, `use_motion`;
+  film's content revision, which every successful build measures again, ADR 0043); `still(time)` (the frame as a picture); `search_motions`, `use_motion`;
   `show_workspace` (a display request from the built-in agent or Studio MCP, optionally targeting a scene, asset,
   motion, line or project file; Browser and Playbook take no target. Participation requires a message. The editor
   decides whether to switch; the request neither authorizes an action nor waits for an answer); `ask_person` (one question with up
@@ -793,7 +792,8 @@ src/main/agent/
 ## The UI
 
 The editor keeps the assistant beside the selected [workspace](../design.md#the-workspace). Video editor combines
-preview and timeline with Outline, Assets, Versions and Checks. Tools opens the asset library, Motions, Voice,
+preview and timeline with Outline and Assets. The project menu opens Version history. Checks and Export are adjacent
+buttons in the top bar, each opening its own dialog. Tools opens the asset library, Motions, Voice,
 Browser, Code or Playbook as available. Browser state, motion tool calls and narration progress feed activity tabs
 independently of the selected workspace. The panels, built and planned, each show a part of the project:
 

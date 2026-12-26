@@ -3,6 +3,14 @@
 Every key change to OpenMotionStudio, newest first, by date. What counts as key and the entry format are in
 `CLAUDE.md`, "The changelog".
 
+## 2026-12-25 — Check films automatically and reuse the result for export
+
+- **What:** Checks and Export sit together in the top bar and open separate dialogs. Inspect technical issues or ask the agent to fix them. MP4 export uses the current check instead of repeating it. Open Version history from the project menu. Creative review is optional in the playbook's Checklist chapter.
+- **Why:** Keep the picture in place and avoid repeating checks or asking for a creative review just to save a video.
+- **Breaking:** None. Existing local checkpoints are unchanged.
+- **Upgrade:** Nothing.
+- **Refs:** [Workspace](docs/design.md#the-workspace), [Playbooks](docs/prd/playbooks.md).
+
 ## 2026-12-25 — Restore next-message suggestions across agents
 
 - **What:** The empty composer offers a local next step if an agent finishes a reply without suggesting one. The latest hint reappears on reopening the project. Questions take precedence.

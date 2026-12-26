@@ -1,6 +1,6 @@
 # Playbooks
 
-> **Status:** Plan · **Updated:** 2026-12-24
+> **Status:** Plan · **Updated:** 2026-12-25
 
 How a person who makes the same kind of film again and again works with the Studio: what a playbook is, how the first
 film becomes one, and how every film after it is made. How it is built is [the technical plan](../tech/playbooks.md).
@@ -91,10 +91,8 @@ correct becomes their house rules.
    film's own changes. A request against a rule is asked about first: *This goes against "the logo sits top right":
    this film only, or change the rule?* A change the agent proposes to another chapter (Craft shown wrong by this
    film) is shown as its lines removed and added, and written only when the person accepts it.
-5. When the film is ready, the agent checks each item in the playbook's checklist and records its findings without
-   waiting for an export request. Both the Checklist chapter and Export show findings for this cut and offer a
-   fresh check without edits. In Export, the person can also select items and ask the agent to fix only those. Neither
-   action starts an export. Checklist results are advisory; technical errors still block export.
+5. In the Checklist chapter the person can ask the agent to review this cut against the playbook without editing
+   the film. The chapter shows the findings. Export neither requests nor displays this optional creative review.
 6. After export, nothing is carried back, since the rules went as they were agreed. Only when this film changed the
    form does the Studio ask: *Start every film from this one's form from now on?* A yes replaces the playbook's
    starting files with this film's, its own content left out as when a film becomes a playbook.

@@ -105,7 +105,7 @@ export interface ToolContext {
    * for the agent to put right, where the draft is not a SKILL.md the Studio would keep.
    */
   draftSkill?(draft: Record<string, unknown>): Promise<string>;
-  /** Keeps the agent's check of the film against its playbook's Checklist for the export to show (playbooks.ts writeChecklist). */
+  /** Keeps the agent's check of the film against its playbook's Checklist for the playbook panel (playbooks.ts writeChecklist). */
   checklist?(items: unknown): Promise<string>;
   /** One file of the film's playbook, or of an earlier film made from it, read-only (playbooks.ts readPlaybookFile). */
   readPlaybook?(input: { film?: unknown; path?: unknown }): Promise<string>;
@@ -162,7 +162,7 @@ const commandTools: Record<BuiltinId, readonly string[]> = {
   'voice-update': narrationTools,
   'media-search': ['search_media'],
   review: ['check', 'still', 'study_reference', 'compare_reference', 'verify_film', 'checklist'],
-  export: ['check', 'verify_film', 'checklist', 'export_film'],
+  export: ['verify_film', 'export_film'],
 };
 
 export function allowsBuiltinTool(id: BuiltinId | undefined, name: string): boolean {
@@ -384,7 +384,7 @@ export const TOOLS: Tool[] = [
   {
     name: 'export_film',
     description:
-      "Exports the film as an MP4 into the project folder, named after its title (a file there is never replaced: it takes the next free name), as the person's Export MP4 does, with its progress shown to them. Only when the person asks for the MP4 or to export, never on your own, and once the film checks clean: it reviews the film first and refuses one with errors. It waits up to about a minute; while the export is still drawing it says how far it is, and you call it again to keep waiting. It stops if your turn ends first, so call it until it says where the MP4 is, then tell the person.",
+      "Exports the film as an MP4 into the project folder, named after its title (a file there is never replaced: it takes the next free name), as the person's Export MP4 does, with its progress shown to them. Only when the person asks for the MP4 or to export, never on your own. It uses the current technical check or runs it if needed and refuses films with errors. It waits up to about a minute; while the export is still drawing it says how far it is, and you call it again to keep waiting. It stops if your turn ends first, so call it until it says where the MP4 is, then tell the person.",
     input_schema: {
       type: 'object',
       properties: {
@@ -514,7 +514,7 @@ export const TOOLS: Tool[] = [
   {
     name: 'checklist',
     description:
-      "Record the current film's playbook review after making or revising it and on review, not just at export. Use check, still and verify_film where available. Submit the whole Checklist in one call, copying each item verbatim. Give evidence for every result. Mark unmet or unverifiable items false and explain why. Recording a review does not authorize edits or export.",
+      "Record the current film's playbook review after making or revising it or during a requested review. Use check, still and verify_film where available. Submit the whole Checklist in one call, copying each item verbatim. Give evidence for every result. Mark unmet or unverifiable items false and explain why. Recording a review does not authorize edits or export.",
     input_schema: {
       type: 'object',
       properties: {

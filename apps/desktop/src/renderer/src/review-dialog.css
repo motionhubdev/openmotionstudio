@@ -1,0 +1,32 @@
+.film-check-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 16px;
+  background: var(--bg);
+  border-radius: 10px;
+  font-size: 14px;
+}
+.film-check-status span { margin-left: auto; font-size: 12px; color: var(--muted); }
+.film-check-status .passed { color: var(--good); }
+.film-check-status .failed { color: var(--bad); }
+.film-check-status .warning { color: var(--changed); }
+.film-check-status .spin { color: var(--cobalt); }
+.film-check-findings { max-height: 48vh; overflow: auto; overscroll-behavior: contain; }
+.film-check-findings h3 { margin: 18px 0 0; font-size: 13px; }
+.film-check-findings ul { list-style: none; margin: 0; padding: 0; }
+.film-check-findings li {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 12px 0;
+  color: var(--text2);
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.film-check-findings li + li { border-top: 1px solid var(--line); }
+.film-check-findings .quiet { display: flex; align-items: center; gap: 5px; font-size: 12px; }
+.film-check-findings li > .quiet { margin-left: auto; flex: none; }
+.film-check-findings div > .quiet { margin-top: 6px; color: var(--cobalt); font-variant-numeric: tabular-nums; }

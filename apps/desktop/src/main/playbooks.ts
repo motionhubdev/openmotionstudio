@@ -650,7 +650,7 @@ const playbookMdScaffold = (name: string): string => `# ${name}
 
 ## Checklist
 
-<!-- What every film is checked for before it is exported. -->
+<!-- What to check when reviewing a film against this playbook. -->
 `;
 
 const projectName = (dir: string): string => normalize(dir).split(sep).filter(Boolean).pop() ?? dir;
@@ -1252,7 +1252,7 @@ const checklistItems = (md: string): string[] =>
 
 /**
  * Keeps an agent's check of the film in `dir` against its playbook's Checklist (`checklist`): each item with whether
- * the film meets it and what the agent saw, in .oms/checklist.json, which the export shows beside the item.
+ * the film meets it and what the agent saw, in .oms/checklist.json, which the playbook panel shows beside the item.
  */
 export async function writeChecklist(dir: string, raw: unknown, revision: string, library = playbookLibrary()): Promise<string> {
   const found = await filmPlaybook(dir, library).catch(() => null);
@@ -1273,7 +1273,7 @@ export async function writeChecklist(dir: string, raw: unknown, revision: string
   await rename(join(dir, STATE_DIR, `${CHECKLIST_FILE}.partial`), join(dir, STATE_DIR, CHECKLIST_FILE));
   const failed = checked.filter(({ ok }) => !ok).length;
   return [
-    `Kept your check of ${checked.length} item${checked.length === 1 ? '' : 's'}: the person sees it when they export${failed ? `, ${failed} not met` : ''}.`,
+    `Kept your check of ${checked.length} item${checked.length === 1 ? '' : 's'} in the playbook panel${failed ? `, ${failed} not met` : ''}.`,
     unknown.length ? `Not in the Checklist, so not shown: ${unknown.map((item) => `"${item}"`).join(', ')}. Use its words.` : '',
     left.length ? `Not checked: ${left.map((item) => `"${item}"`).join(', ')}.` : '',
   ]

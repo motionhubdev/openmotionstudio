@@ -1,6 +1,10 @@
 import { crc32, deflateSync } from 'node:zlib';
 import { expect, it, vi } from 'vitest';
 import { reviewBuild } from '../review';
+import { TechnicalCheck } from '../technical';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { Stage } from '../capture';
 const film = {
   width: 1920,
@@ -19,6 +23,52 @@ const film = {
   ],
 };
 const stage = () => ({ film, png: vi.fn().mockResolvedValue(Buffer.from('')), inspect: vi.fn().mockResolvedValue({ outside: [], unloaded: [] }), close: vi.fn() }) as unknown as Stage;
+it('shares the running and finished check with export, but rejects changed media at save time', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'oms-check-'));
+  const check = new TechnicalCheck();
+  const open = vi.fn(async () => ({ ...stage(), served: new Set(['clip.mp4']) }));
+  const rebuild = vi.fn();
+  const run = (force = false) => check.run({ version: 1, ok: true, errors: [] }, dir, open, '', rebuild, force);
+  try {
+    await writeFile(join(dir, 'clip.mp4'), 'original');
+    const first = run();
+    expect(run(true)).toBe(first);
+    expect((await first).issues).toEqual([]);
+    expect(run()).toBe(first);
+    await check.assertCurrent(first);
+    expect(open).toHaveBeenCalledOnce();
+    const fresh = run(true);
+    await fresh;
+    expect(open).toHaveBeenCalledTimes(2);
+    await writeFile(join(dir, 'clip.mp4'), 'replaced clip');
+    await expect(check.assertCurrent(fresh)).rejects.toThrow('changed');
+    expect(rebuild).toHaveBeenCalledOnce();
+    const stale = run();
+    check.clear();
+    await expect(stale).rejects.toThrow('changed');
+  } finally {
+    check.clear();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+it('blocks export on a missing audio track even if every sampled picture draws', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'oms-sound-'));
+  const check = new TechnicalCheck();
+  const open = async () => {
+    const s = stage();
+    s.film = { ...s.film, sounds: [{ src: 'media/missing.wav', at: 0 } as Stage['film']['sounds'][number]] };
+    return { ...s, served: new Set<string>() };
+  };
+  try {
+    const result = await check.run({ version: 1, ok: true, errors: [] }, dir, open, '', vi.fn(), false);
+    expect(result.issues).toMatchObject([{ kind: 'export', severity: 'error', text: expect.stringContaining('media/missing.wav') }]);
+  } finally {
+    check.clear();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 it('samples each scene and closes the renderer', async () => {
   const s = stage();
   const result = await reviewBuild({ ok: true, version: 4, errors: [] }, async () => s);

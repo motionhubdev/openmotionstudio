@@ -1,6 +1,6 @@
 # Blender and live 3D
 
-> **Status:** Current · **Updated:** 2026-12-23
+> **Status:** Current · **Updated:** 2026-12-25
 
 How a project uses Blender for offline clips and portable live 3D without custom socket clients, disguised model files or unverified completion.
 
@@ -312,7 +312,7 @@ one of the built-in agent's tools. The skill runs it after the last edit.
   - stale once anything in the revision changed, an exported `.glb` replaced or a source edited;
   - otherwise not verified.
 
-  The review panel says which in one line.
+  This status belongs to agent verification, not the editor's automatic technical check.
 - **The final reply.** The tool's answer says what passed, what was not checked, and whether an MP4 was exported. The
   skill asks the agent to say the same: the work done, the checks passed and whether an export was performed. A plan
   with every step done is not a pass.
